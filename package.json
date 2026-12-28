@@ -1,0 +1,12 @@
+{
+  "name": "bayside-recon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Used vehicle reconditioning for Bayside Auto Group stores.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "serve": "python3 -m http.server 8080"
+  },
+  "engines": { "node": ">=20" }
+}
