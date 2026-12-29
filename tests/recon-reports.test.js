@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { COMPLETION_BUCKETS, completionColumns, completionDistributionHtml } from '../src/recon-distribution.js';
 import { spendVehicles, spendTotal, spendGroups, spendReportHtml, bindSpendReport } from '../src/recon-spend.js';
 
+import { bindMetricsStartForm, easternInputValue } from '../src/recon-metrics-start.js';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const VA = { id: 1, code: 'cdjr-va', short_name: 'CDJR VA', name: 'Bayside CDJR VA' };
 const FORD = { id: 2, code: 'ford', short_name: 'Ford', name: 'Bayside Ford' };
@@ -145,6 +146,8 @@ async function renderReports({ allowed = true, failSpend = false } = {}) {
     completionDistributionHtml,
     spendReportHtml,
     bindSpendReport,
+    bindMetricsStartForm,
+    easternInputValue,
     stl: (s) => s,
   };
   vm.createContext(context);

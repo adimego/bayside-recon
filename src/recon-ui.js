@@ -29,6 +29,7 @@ import { getReconCompletionDistribution } from './recon.js';
 import { completionDistributionHtml } from './recon-distribution.js';
 import { getReconSpendReport } from './recon.js';
 import { spendReportHtml, bindSpendReport } from './recon-spend.js';
+import { bindMetricsStartForm, easternInputValue } from './recon-metrics-start.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1213,7 +1214,7 @@ async function renderMetrics(app, getInventory = () => []) {
     ${isAdmin() ? `
     <form class="rc-form" id="rc-metrics-start">
       <label>Metrics start (Eastern time)
-        <input type="datetime-local" name="start" required>
+        <input type="datetime-local" name="start" step="1" required value="${esc(easternInputValue(data.metrics_start))}">
       </label>
       <button class="btn small" type="submit">Reset metrics start</button>
       <span class="roles-msg hint" role="status"></span>
@@ -1244,6 +1245,29 @@ async function renderMetrics(app, getInventory = () => []) {
       <div class="stat-row"><span>Average time to exit</span><span>${esc(formatDays(data.wholesale?.avg_seconds))}</span></div>
     </div>`;
   bindSpendReport(app, spend?.data, ctx.stores, spendFeeds);
+  bindMetricsStartForm(app, {
+    isAdmin,
+    save: (start) => setMetricsStart(start),
+    clearCache: () => { metricsStartCache = null; },
+    refresh: async (success) => {
+      try {
+        await renderMetrics(app, getInventory);
+      } catch {
+        app.innerHTML = '';
+      }
+      const msg = app.querySelector('#rc-metrics-start [role="status"]');
+      if (msg) {
+        msg.textContent = success;
+        msg.className = 'roles-msg form-msg ok';
+      } else {
+        const note = document.createElement('p');
+        note.className = 'form-msg hint';
+        note.setAttribute('role', 'status');
+        note.textContent = success + ' Reports could not be refreshed. Reload the page to see updated reports.';
+        app.prepend(note);
+      }
+    },
+  });
 }
 
 async function renderWorksheet(app, stock, forStore = null) {
