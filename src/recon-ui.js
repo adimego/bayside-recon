@@ -1,6 +1,7 @@
 // Recon board and vehicle page. Employees only.
 import {
   currentProfile, isSignedIn, isApprovedStaff, isAdmin, currentRoles, canViewRecon, canShop, canApprove,
+  isStoreAdmin, isAdminAt, canShopAt, canApproveAt,
 } from './staff.js';
 import {
   listStores, listReconVehicles, getReconVehicle, listVehicleEvents, listVehicleItems, moveReconStage, addReconVehicle,
@@ -64,12 +65,12 @@ async function loadStores() {
   ctx.stores = data || [];
   let saved = '';
   try { saved = localStorage.getItem(storeKey()) || ''; } catch { /* private mode */ }
-  ctx.selected = resolveStoreChoice(ctx.stores, ctx.selected || saved, isAdmin());
+  ctx.selected = resolveStoreChoice(ctx.stores, ctx.selected || saved, isAdmin() || isStoreAdmin());
   return null;
 }
 
 function storeBarHtml() {
-  const opts = storeOptions(ctx.stores, isAdmin());
+  const opts = storeOptions(ctx.stores, isAdmin() || isStoreAdmin());
   if (ctx.stores.length === 1) return `<div class="store-bar"><span class="store-name">${esc(ctx.stores[0].name)}</span></div>`;
   return `<div class="store-bar" role="group" aria-label="Store">${opts.map((o) =>
     `<button type="button" class="store-pill${o.value === ctx.selected ? ' active' : ''}" data-store="${esc(o.value)}" aria-pressed="${o.value === ctx.selected}">${esc(o.label)}</button>`).join('')}</div>`;
@@ -108,7 +109,7 @@ function addedLaterBadge(it) {
 }
 
 function canAddNotes() {
-  return canShop() || canApprove();
+  return canShop() || canApprove() || isStoreAdmin();
 }
 
 const STAGE_KEY = 'bayside.recon.stage';
@@ -133,11 +134,12 @@ function gate(app) {
 
 function roleLine() {
   const names = ROLES.filter((r) => (r.id === 'admin' ? isAdmin() : currentRoles().includes(r.id))).map((r) => r.label);
+  if (isStoreAdmin()) names.push('Store Admin');
   return names.join(' · ');
 }
 
 function canSeeItems() {
-  return isAdmin() || canShop() || canApprove();
+  return isAdmin() || isStoreAdmin() || canShop() || canApprove();
 }
 
 function inventoryByStock(inventory) {
@@ -249,14 +251,14 @@ async function renderBoard(app, getInventory) {
     </div>
     <p class="hint" id="rc-summary">Loading…</p>
     <div class="rc-links">
-      ${canApprove() ? '<a class="btn small primary" href="#/recon/approvals" id="rc-queue-link">Approval queue</a>' : ''}
+      ${canApprove() || isStoreAdmin() ? '<a class="btn small primary" href="#/recon/approvals" id="rc-queue-link">Approval queue</a>' : ''}
       ${showItems ? '<a class="btn small" href="#/recon/saved">Saved items</a>' : ''}
       <a class="btn small" href="#/recon/archive">Archive</a>
     </div>
     <div class="stages" id="rc-stages" role="tablist" aria-label="Recon stages"></div>
     <input class="search" id="rc-search" type="search" placeholder="Search stock, RO #, VIN, year, make, or model, including archive" aria-label="Search recon vehicles" autocomplete="off">
     <div id="rc-list"></div>
-    ${canShop() && storeId ? `
+    ${(canShop() || isAdminAt(storeId)) && storeId ? `
     <details class="card" id="rc-add-wrap">
       <summary><strong>Add a vehicle by hand</strong></summary>
       <p class="hint">Vehicles from the vAuto report are added for you. Use this for a unit that is not on the report.</p>
@@ -275,7 +277,7 @@ async function renderBoard(app, getInventory) {
   const openTaskCountsPromise = loadOpenTaskCounts(supabase);
   const [{ data, error }, wholesaleRes, archivedRes, startAt] = await Promise.all([
     listReconVehicles(),
-    isAdmin() ? listWholesaleVehicles() : Promise.resolve({ data: [] }),
+    isAdmin() || isStoreAdmin() ? listWholesaleVehicles() : Promise.resolve({ data: [] }),
     listArchivedVehicles(),
     metricsStart(),
   ]);
@@ -286,7 +288,8 @@ async function renderBoard(app, getInventory) {
     return;
   }
   const vehicles = (data || []).filter((v) => inStore(v, storeId));
-  const wholesale = (wholesaleRes.data || []).filter((v) => inStore(v, storeId));
+  // Admins see Wholesale units to put them back; a Store Admin only for their Store Admin stores.
+  const wholesale = (wholesaleRes.data || []).filter((v) => inStore(v, storeId) && isAdminAt(v.store_id));
   const archived = (archivedRes.data || []).filter((v) => inStore(v, storeId));
   if (archivedRes.error) console.error(archivedRes.error);
   let pending = new Map();
@@ -329,7 +332,7 @@ async function renderBoard(app, getInventory) {
     document.getElementById('rc-search').placeholder = taskView
       ? 'Search vehicles with open tasks'
       : 'Search stock, RO #, VIN, year, make, or model, including archive';
-    const wholesaleHtml = (isAdmin() && wholesale.length && !searching && !taskView)
+    const wholesaleHtml = ((isAdmin() || isStoreAdmin()) && wholesale.length && !searching && !taskView)
       ? `<div class="card" id="rc-wholesale">
           <h2>Wholesale</h2>
           <p class="hint">${wholesale.length} ${wholesale.length === 1 ? 'unit' : 'units'} left the recon process. Open one to put it back in the process.</p>
@@ -496,12 +499,17 @@ async function renderArchive(app, getInventory) {
 async function renderVehicle(app, stock, getInventory, forStore = null) {
   const invMap = inventoryByStock(getInventory());
   const showItems = canSeeItems();
+  // Rights for this vehicle's store. A Store Admin has admin rights only at their Store Admin stores.
+  const shopV = () => canShopAt(state.v?.store_id);
+  const approveV = () => canApproveAt(state.v?.store_id);
+  const adminV = () => isAdminAt(state.v?.store_id);
+  const notesV = () => shopV() || approveV();
   const state = { v: null, events: [], items: [], approvals: [], sales: [], quotes: [], notes: [], startAt: '', editingId: null, msg: '', err: '' };
   app.innerHTML = '<a class="back" href="#/recon">← Recon board</a><div class="card"><p class="hint">Loading…</p></div>';
 
   const additionalTasks = createVehicleTasks({
     client: supabase,
-    getUser: () => ({ approved: isApprovedStaff(), admin: isAdmin(), roles: currentRoles() }),
+    getUser: () => ({ approved: isApprovedStaff(), admin: isAdminAt(state.v?.store_id), roles: currentRoles() }),
   });
 
   async function load() {
@@ -552,13 +560,13 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
       return `<div class="item"><form data-form="edit" data-id="${esc(it.id)}" class="rc-form">${itemFields(it)}
         <div class="qactions"><button class="btn small primary" type="submit">Save line</button><button class="btn small" type="button" data-act="cancel-edit">Cancel</button></div></form></div>`;
     }
-    const editable = canShop() && stage === 'CDJR Shop' && it.status === 'pending';
-    const completable = canShop() && stage === 'CDJR Shop Approved' && it.status === 'approved';
+    const editable = shopV() && stage === 'CDJR Shop' && it.status === 'pending';
+    const completable = shopV() && stage === 'CDJR Shop Approved' && it.status === 'approved';
     return `<div class="item">
       <div class="item-top"><div class="item-name">${esc(it.description)}</div><div class="item-cost">${esc(formatMoney(itemTotal(it)))}</div></div>
       <div class="item-flags"><span class="badge ${it.kind === 'required' ? 'required' : 'recommended'}">${esc(kindLabel(it.kind))}</span><span class="badge ${esc(it.status)}">${esc(statusLabel(it.status))}</span>${addedLaterBadge(it)}</div>
       ${stampLines(it)}
-      ${noteThread(state.notes, it.id, canAddNotes())}
+      ${noteThread(state.notes, it.id, notesV())}
       ${editable ? `<div class="qactions line-actions">
         <button class="btn small" type="button" data-act="edit" data-id="${esc(it.id)}">Edit</button>
         <button class="btn small" type="button" data-act="save-item" data-id="${esc(it.id)}">Save as item</button>
@@ -575,11 +583,11 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
     const approvedOpen = counts.approved;
     const archived = isArchived(v);
     const isWholesale = v.exit_outcome === 'wholesale';
-    const act = moveAction({ stage: v.stage, canShop: canShop() && !archived, pendingCount: counts.pending, approvedOpen });
+    const act = moveAction({ stage: v.stage, canShop: shopV() && !archived, pendingCount: counts.pending, approvedOpen });
     act.label = sl(act.label, v);
     act.hint = sl(act.hint, v);
     const inShop = !archived && !isWholesale && v.stage === 'CDJR Shop';
-    const canAddLine = !archived && !isWholesale && canShop();
+    const canAddLine = !archived && !isWholesale && shopV();
     const unsentLater = !archived && !isWholesale && v.stage !== 'CDJR Shop'
       && state.items.some((it) => it.status === 'pending' && !it.approval_sent_at);
     const latePendingSent = !archived && !isWholesale && v.stage !== 'Pending Approval'
@@ -594,11 +602,11 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
     }).join('');
 
     const message = state.err ? `<p class="form-msg err" role="status">${esc(state.err)}</p>` : state.msg ? `<p class="form-msg ok" role="status">${esc(state.msg)}</p>` : '';
-    const requestBtn = inShop && canShop() ? `
+    const requestBtn = inShop && shopV() ? `
       <button class="btn primary" type="button" id="rc-request" data-act="move" data-to="${esc(act.to)}" ${act.enabled ? '' : 'disabled'}>Request approval</button>
       ${act.hint ? `<p class="hint">${esc(act.hint)}</p>` : ''}` : '';
 
-    const roEditable = canEditRoNumber(v, canShop());
+    const roEditable = canEditRoNumber(v, shopV());
     const roValue = state.roDraft ?? v.ro_number ?? '';
     const roSection = roEditable ? `
         <form id="rc-ro-form" class="rc-ro-form">
@@ -637,18 +645,18 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
           </details>` : ''}
         ${state.items.length ? state.items.map((it) => itemRow(it, v.stage)).join('') : '<p class="hint">No work items yet.</p>'}
         ${totalsBlock(state.items)}
-        ${unsentLater && canShop() ? `
+        ${unsentLater && shopV() ? `
           <div class="bulk-actions">
             <button class="btn primary" type="button" data-act="send-approval">Send approval request</button>
             <p class="hint">Sends one request to the approvers for every new line that has not been sent yet. The vehicle stays in ${esc(stl(v.stage, v))}.</p>
           </div>` : ''}
-        ${(!archived && !isWholesale && v.stage === 'Pending Approval' || latePendingSent) && canApprove() && state.items.some((it) => it.status === 'pending') ? `
+        ${(!archived && !isWholesale && v.stage === 'Pending Approval' || latePendingSent) && approveV() && state.items.some((it) => it.status === 'pending') ? `
           <div class="bulk-actions">
             <button class="btn primary" type="button" data-act="approve-all">Approve all</button>
             <button class="btn danger" type="button" data-act="decline-all">Decline all</button>
             <input class="line-note" id="rc-decline-all-note" maxlength="300" placeholder="Note for decline all (optional)" aria-label="Note for decline all" autocomplete="off">
           </div>` : ''}
-        ${!archived && !isWholesale && v.stage === 'CDJR Shop Approved' && canShop() && state.items.some((it) => it.status === 'approved') ? `
+        ${!archived && !isWholesale && v.stage === 'CDJR Shop Approved' && shopV() && state.items.some((it) => it.status === 'approved') ? `
           <div class="bulk-actions">
             <button class="btn primary" type="button" data-act="complete-all">Mark all completed</button>
           </div>` : ''}
@@ -659,9 +667,9 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
     const nextCard = showNext ? `
       <div class="card">
         <h2>Next step</h2>
-        ${act.label && (canShop() || act.enabled) ? `<button class="btn primary" type="button" data-act="move" data-to="${esc(act.to)}" ${act.enabled ? '' : 'disabled'}>${esc(act.label)}</button>` : ''}
+        ${act.label && (shopV() || act.enabled) ? `<button class="btn primary" type="button" data-act="move" data-to="${esc(act.to)}" ${act.enabled ? '' : 'disabled'}>${esc(act.label)}</button>` : ''}
         ${act.hint ? `<p class="hint">${esc(act.hint)}</p>` : ''}
-        ${v.stage === 'Pending Approval' && canApprove() ? '<p><a class="btn small primary" href="#/recon/approvals">Open the approval queue</a></p>' : ''}
+        ${v.stage === 'Pending Approval' && approveV() ? '<p><a class="btn small primary" href="#/recon/approvals">Open the approval queue</a></p>' : ''}
         ${message}
       </div>` : '';
 
@@ -705,14 +713,14 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
         ${itemsCard}
         ${additionalTasks.html(v)}
         ${quotesCard}
-        ${archived && !isWholesale && isAdmin() ? `
+        ${archived && !isWholesale && adminV() ? `
         <div class="card">
           <h2>Restore</h2>
           <p class="hint">Bring this vehicle back onto the recon board in ${esc(stl(v.stage, v))}. History, work, and quotes stay with it. If it is already back in the inventory, the daily sync will do this automatically.</p>
           <button class="btn primary" type="button" data-act="restore">Restore to recon</button>
           ${message}
         </div>` : ''}
-        ${isWholesale && !v.archived_at && canApprove() ? `
+        ${isWholesale && !v.archived_at && approveV() ? `
         <div class="card">
           <h2>Put back in the process</h2>
           <p class="hint">This vehicle is Wholesale. It stays Wholesale, even if it is still in the vAuto inventory, until an Approver or Admin puts it back. It returns to ${esc(stl(v.stage, v))}, its last stage. History, work, and quotes stay with it.</p>
@@ -722,7 +730,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
           </form>
           ${message}
         </div>` : ''}
-        ${isAdmin() && !v.archived_at ? `
+        ${adminV() && !v.archived_at ? `
         <div class="card">
           <h2>Move to…</h2>
           <p class="hint">As an admin you can move this vehicle to any stage, or to Wholesale. The move is recorded in the history as an Admin move.</p>
@@ -737,7 +745,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
             <button class="btn" type="submit">Move vehicle</button>
           </form>
         </div>` : ''}
-        ${canApprove() && !archived && !isWholesale && !v.archived_at ? `
+        ${approveV() && !archived && !isWholesale && !v.archived_at ? `
         <div class="card">
           <h2>Move to Wholesale</h2>
           <p class="hint">Approvers can move this vehicle to Wholesale from any stage. A short reason is required. Line items stay as they are.</p>
@@ -1068,7 +1076,7 @@ async function renderSavedItems(app, stock, getInventory, forStore = null) {
 }
 
 async function renderApprovals(app, getInventory) {
-  if (!canApprove()) {
+  if (!canApprove() && !isStoreAdmin()) {
     app.innerHTML = '<a class="back" href="#/recon">← Recon board</a><div class="card"><h1>Approval queue</h1><p>Only Approvers and Admins can approve work.</p></div>';
     return;
   }
@@ -1083,6 +1091,10 @@ async function renderApprovals(app, getInventory) {
 
   async function load() {
     const res = await listApprovalQueue(selectedStoreId());
+    // A Store Admin who is not an Approver only decides at their Store Admin stores.
+    if (!res.error && !canApprove() && Array.isArray(res.vehicles)) {
+      res.vehicles = res.vehicles.filter((veh) => isAdminAt(veh.store_id));
+    }
     if (res.error) {
       app.innerHTML = `<a class="back" href="#/recon">← Recon board</a><div class="card"><p class="form-msg err">${esc(res.error.message || 'Could not load the queue.')}</p></div>`;
       return;
@@ -1204,7 +1216,7 @@ async function renderApprovals(app, getInventory) {
 }
 
 async function renderMetrics(app, getInventory = () => []) {
-  if (!canApprove()) {
+  if (!canApprove() && !isStoreAdmin()) {
     app.innerHTML = '<div class="card"><h1>Reports</h1><p>Reports are for Approvers and Admins.</p></div>';
     return;
   }

@@ -6,6 +6,8 @@ import {
   isAdmin,
   canViewRecon,
   canApprove,
+  isStoreAdmin,
+  canOpenAdmin,
   requestAccount,
   signIn,
   signOut,
@@ -23,6 +25,10 @@ import {
   adminSetRoles,
   adminListUserStores,
   adminSetStores,
+  adminListStoreAdmins,
+  adminSetStoreAdmins,
+  storeAdminSetStatus,
+  storeAdminStoreIds,
   listNotifyPrefs,
   setNotifyPrefs,
 } from './staff.js';
@@ -105,9 +111,9 @@ export function updateStaffNav() {
   const reconTab = document.querySelector('.tabs a[data-tab="recon"]');
   if (reconTab) reconTab.hidden = !canViewRecon();
   const reportsTab = document.querySelector('.tabs a[data-tab="reports"]');
-  if (reportsTab) reportsTab.hidden = !(isSignedIn() && canApprove());
+  if (reportsTab) reportsTab.hidden = !(isSignedIn() && (canApprove() || isStoreAdmin()));
   if (adminTab) {
-    adminTab.hidden = !isAdmin();
+    adminTab.hidden = !canOpenAdmin();
   }
 }
 
@@ -277,7 +283,7 @@ async function renderMyQuotes(app) {
       <h1>My account</h1>
       <div class="staff-user">
         <span>${esc(p.full_name)}</span>
-        ${isAdmin() ? '<a class="btn small" href="#/admin">Admin</a>' : ''}
+        ${canOpenAdmin() ? '<a class="btn small" href="#/admin">Admin</a>' : ''}
         <button class="btn small" type="button" id="so">Sign out</button>
       </div>
     </div>
@@ -464,14 +470,18 @@ export async function renderSharedQuote(app, slug, { breakdownFromSaved }) {
 
 export async function renderAdmin(app) {
   updateStaffNav();
-  if (!isAdmin()) {
+  if (!canOpenAdmin()) {
     app.innerHTML = '<div class="card"><h1>Admin</h1><p>You need an approved admin account to open this page.</p><p><a href="#/staff">Staff sign in</a></p></div>';
     return;
   }
+  // A Store Admin manages only the users of their Store Admin stores, and never sees saved quotes.
+  const globalAdmin = isAdmin();
+  const myAdminStores = storeAdminStoreIds().map(Number);
   app.innerHTML = `
     <div id="admin-root">
     <a class="back" href="#/staff">← My account</a>
     <h1>Admin</h1>
+    ${globalAdmin ? '' : '<p class="hint" id="ad-scope">You are a Store Admin. You can manage users of your stores only. Only an Admin for every store can give Admin or Store Admin access.</p>'}
     <details class="card adm-section" id="ad-pending-wrap">
       <summary><strong>Pending requests</strong> <span class="badge" id="ad-pending-count"></span></summary>
       <div id="ad-pending"><p class="hint">Loading…</p></div>
@@ -488,10 +498,10 @@ export async function renderAdmin(app) {
       <p class="hint" id="ad-count" role="status"></p>
       <div id="ad-staff"></div>
     </div>
-    <details class="card adm-section">
+    ${globalAdmin ? `<details class="card adm-section">
       <summary><strong>All quotes</strong> <span class="badge" id="ad-quotes-count"></span></summary>
       <div id="ad-quotes"><p class="hint">Loading…</p></div>
-    </details>
+    </details>` : ''}
     </div>
     <div class="adm-drawer" id="adm-drawer" hidden>
       <div class="adm-backdrop" data-close></div>
@@ -504,13 +514,14 @@ export async function renderAdmin(app) {
       </div>
     </div>`;
 
-  const [{ data: profiles, error: pErr }, { data: quotes, error: qErr }, { data: roleRows, error: rErr }, { data: prefRows, error: nErr }, { data: storeList, error: sErr }, { data: storeRows, error: usErr }] = await Promise.all([
+  const [{ data: profiles, error: pErr }, { data: quotes, error: qErr }, { data: roleRows, error: rErr }, { data: prefRows, error: nErr }, { data: storeList, error: sErr }, { data: storeRows, error: usErr }, { data: saRows, error: saErr }] = await Promise.all([
     adminListProfiles(),
-    adminListQuotes(),
+    globalAdmin ? adminListQuotes() : Promise.resolve({ data: [], error: null }),
     adminListRoles(),
     listNotifyPrefs(),
     listStores(),
     adminListUserStores(),
+    adminListStoreAdmins(),
   ]);
   const root = document.getElementById('admin-root');
   const pendingEl = document.getElementById('ad-pending');
@@ -537,27 +548,36 @@ export async function renderAdmin(app) {
   // Local copies so the list and panel reflect saves without reloading the page.
   const roles = [...(roleRows || [])];
   const userStores = [...(storeRows || [])];
+  const storeAdmins = [...(saRows || [])];
   const prefs = [...(prefRows || [])];
   const rows = () => profiles.map((p) => ({
     ...p,
     roles: rolesForProfile(p, roles),
     storeIds: userStores.filter((s) => s.user_id === p.id).map((s) => s.store_id),
+    storeAdminIds: storeAdmins.filter((s) => s.user_id === p.id).map((s) => Number(s.store_id)),
   }));
+  // Mirrors private.store_admin_can_manage_user: not yourself, not a global Admin, not a
+  // Store Admin, and only people whose stores are all within your Store Admin stores.
+  const canManage = (r) => globalAdmin || (
+    r.id !== myId && r.role !== 'admin' && !(r.storeAdminIds || []).length
+    && (r.storeIds || []).every((id) => myAdminStores.includes(Number(id))));
   const prefFor = (r) => prefs.find((row) => row.user_id === r.id)
     || { shop_stage: r.roles.includes('shop'), approval_request: r.roles.includes('approver') || r.role === 'admin' };
 
   const storeSel = document.getElementById('ad-store');
   storeSel.insertAdjacentHTML('beforeend', stores.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join(''));
   const filters = { text: '', role: '', store: '', status: '' };
-  const loadErr = rErr || nErr || sErr || usErr;
+  const loadErr = rErr || nErr || sErr || usErr || saErr;
 
   function chips(r) {
     const roleChips = r.roles.map((id) => `<span class="badge role">${esc(ROLES.find((x) => x.id === id)?.label || id)}</span>`).join('');
     const storeChips = r.roles.includes('admin')
       ? '<span class="badge store">All stores</span>'
       : r.storeIds.map((id) => `<span class="badge store">${esc(storeName(id))}</span>`).join('');
+    const saChips = r.role !== 'admin' && r.storeAdminIds.length
+      ? `<span class="badge role">Store Admin: ${esc(r.storeAdminIds.map(storeName).join(', '))}</span>` : '';
     const flags = userFlags(r).map((f) => `<span class="badge warn">${esc(f)}</span>`).join('');
-    return `${roleChips}${storeChips}${flags}`;
+    return `${roleChips}${saChips}${storeChips}${flags}`;
   }
 
   function drawList() {
@@ -588,9 +608,20 @@ export async function renderAdmin(app) {
   // Roles are global; store access is separate. Admins see every store, so they get no boxes.
   const storeBoxes = (r) => {
     if (r.role === 'admin') return '<p class="hint roles">Stores: Admin sees every store.</p>';
+    if (!canManage(r)) return `<p class="hint roles">Stores: ${esc(r.storeIds.map(storeName).join(', ') || 'none')}. You can only manage users of your own stores.</p>`;
+    const choices = globalAdmin ? stores : stores.filter((s) => myAdminStores.includes(Number(s.id)));
     return `<fieldset class="roles" data-stores-for="${esc(r.id)}">
         <legend class="hint">Stores (what this person can see in Recon)</legend>
-        ${stores.map((s) => `<label class="role-box"><input type="checkbox" data-store="${s.id}"${r.storeIds.includes(s.id) ? ' checked' : ''}> ${esc(s.name)}</label>`).join('')}
+        ${choices.map((s) => `<label class="role-box"><input type="checkbox" data-store="${s.id}"${r.storeIds.map(Number).includes(Number(s.id)) ? ' checked' : ''}> ${esc(s.name)}</label>`).join('')}
+        <span class="roles-msg hint" role="status"></span>
+      </fieldset>`;
+  };
+  // Global Admin only: pick any number of stores where this person is Store Admin.
+  const storeAdminBoxes = (r) => {
+    if (!globalAdmin || r.role === 'admin') return '';
+    return `<fieldset class="roles" data-store-admins-for="${esc(r.id)}">
+        <legend class="hint">Store Admin at (admin rights for these stores only; also gives access to them)</legend>
+        ${stores.map((s) => `<label class="role-box"><input type="checkbox" data-store-admin="${s.id}"${r.storeAdminIds.includes(Number(s.id)) ? ' checked' : ''}> ${esc(s.name)}</label>`).join('')}
         <span class="roles-msg hint" role="status"></span>
       </fieldset>`;
   };
@@ -599,20 +630,22 @@ export async function renderAdmin(app) {
     const statusText = r.status === 'approved' ? 'Approved' : r.status === 'pending' ? 'Pending approval' : 'Deactivated';
     return `
       <p class="ad-status"><span class="badge ${r.status === 'approved' ? 'cert' : 'warn'}">${esc(statusText)}</span></p>
-      ${r.status === 'pending' ? `
+      ${r.status === 'pending' && canManage(r) ? `
       <div class="qactions">
         <button class="btn small primary" type="button" data-approve="${esc(r.id)}">Approve</button>
         <button class="btn small danger" type="button" data-deny="${esc(r.id)}">Deny</button>
       </div>` : ''}
-      ${r.status === 'approved' ? `
+      ${r.status === 'approved' && canManage(r) ? `
       <fieldset class="roles" data-roles-for="${esc(r.id)}">
         <legend class="hint">Recon access (Admin includes Shop and Approver)</legend>
-        ${ROLES.map((role) => `<label class="role-box"><input type="checkbox" data-role="${role.id}"${r.roles.includes(role.id) ? ' checked' : ''}${role.id === 'admin' && r.id === myId ? ' disabled title="You cannot remove your own Admin role."' : ''}> ${role.label}</label>`).join('')}
+        ${ROLES.filter((role) => globalAdmin || role.id !== 'admin').map((role) => `<label class="role-box"><input type="checkbox" data-role="${role.id}"${r.roles.includes(role.id) ? ' checked' : ''}${role.id === 'admin' && r.id === myId ? ' disabled title="You cannot remove your own Admin role."' : ''}> ${role.label}</label>`).join('')}
         <span class="roles-msg hint" role="status"></span>
       </fieldset>
       ${storeBoxes(r)}
+      ${storeAdminBoxes(r)}
       ${notifyBoxes(r.id, pref)}` : ''}
-      ${r.status === 'approved' && r.role !== 'admin' ? `
+      ${r.status === 'approved' && !canManage(r) ? `<p class="hint">${r.id === myId ? 'You cannot change your own access here.' : 'Only an Admin for every store can change this user.'}</p>${storeBoxes(r)}` : ''}
+      ${r.status === 'approved' && r.role !== 'admin' && canManage(r) ? `
       <div class="qactions adm-danger">
         <button class="btn small danger" type="button" data-off="${esc(r.id)}">Deactivate</button>
       </div>` : ''}`;
@@ -653,6 +686,32 @@ export async function renderAdmin(app) {
 
   // Same save behavior as before: each change saves right away through the same RPCs.
   body.addEventListener('change', async (e) => {
+    const sabox = e.target.closest('input[data-store-admin]');
+    if (sabox) {
+      const sawrap = sabox.closest('[data-store-admins-for]');
+      const saboxes = [...sawrap.querySelectorAll('input[data-store-admin]')];
+      const ids = saboxes.filter((b) => b.checked).map((b) => Number(b.dataset.storeAdmin));
+      const samsg = sawrap.querySelector('.roles-msg');
+      saboxes.forEach((b) => { b.disabled = true; });
+      samsg.textContent = 'Saving…';
+      const { error } = await adminSetStoreAdmins(sawrap.dataset.storeAdminsFor, ids);
+      saboxes.forEach((b) => { b.disabled = false; });
+      if (error) {
+        sabox.checked = !sabox.checked;
+        samsg.textContent = errText(error, 'Could not save.');
+      } else {
+        const uid = sawrap.dataset.storeAdminsFor;
+        for (let i = storeAdmins.length - 1; i >= 0; i -= 1) if (storeAdmins[i].user_id === uid) storeAdmins.splice(i, 1);
+        ids.forEach((id) => storeAdmins.push({ user_id: uid, store_id: id }));
+        ids.forEach((id) => { if (!userStores.some((x) => x.user_id === uid && Number(x.store_id) === id)) userStores.push({ user_id: uid, store_id: id }); });
+        rememberPanelPrefs();
+        drawPanel();
+        drawList();
+        const again = body.querySelector('[data-store-admins-for] .roles-msg');
+        if (again) again.textContent = 'Saved';
+      }
+      return;
+    }
     const sbox = e.target.closest('input[data-store]');
     if (sbox) {
       const swrap = sbox.closest('[data-stores-for]');
@@ -671,6 +730,11 @@ export async function renderAdmin(app) {
         const uid = swrap.dataset.storesFor;
         for (let i = userStores.length - 1; i >= 0; i -= 1) if (userStores[i].user_id === uid) userStores.splice(i, 1);
         ids.forEach((id) => userStores.push({ user_id: uid, store_id: id }));
+        for (let i = storeAdmins.length - 1; i >= 0; i -= 1) {
+          if (storeAdmins[i].user_id === uid && !ids.includes(Number(storeAdmins[i].store_id))) storeAdmins.splice(i, 1);
+        }
+        rememberPanelPrefs();
+        drawPanel();
       }
       return;
     }
@@ -721,7 +785,7 @@ export async function renderAdmin(app) {
     else prefs.push({ user_id: uid, ...patch });
   };
 
-  if (qErr) quotesEl.innerHTML = `<p class="form-msg err">${esc(errText(qErr))}</p>`;
+  if (!quotesEl) { /* Store Admin: no quotes section */ } else if (qErr) quotesEl.innerHTML = `<p class="form-msg err">${esc(errText(qErr))}</p>`;
   else {
     document.getElementById('ad-quotes-count').textContent = quotes.length ? String(quotes.length) : '';
     quotesEl.innerHTML = quotes.length ? quotes.map((row) => {
@@ -738,17 +802,19 @@ export async function renderAdmin(app) {
     }).join('') : '<p class="hint">No saved quotes yet.</p>';
   }
 
+  const setStatus = (id, status) => (globalAdmin ? adminSetStatus(id, status) : storeAdminSetStatus(id, status));
+
   root.addEventListener('click', async (e) => {
     const approve = e.target.closest('[data-approve]');
     const deny = e.target.closest('[data-deny]');
     const copy = e.target.closest('[data-copy]');
     const qdel = e.target.closest('[data-qdel]');
     if (approve) {
-      const { error } = await adminSetStatus(approve.dataset.approve, 'approved');
+      const { error } = await setStatus(approve.dataset.approve, 'approved');
       if (error) alert(errText(error)); else location.reload();
     }
     if (deny) {
-      const { error } = await adminSetStatus(deny.dataset.deny, 'denied');
+      const { error } = await setStatus(deny.dataset.deny, 'denied');
       if (error) alert(errText(error)); else location.reload();
     }
     if (copy) {
@@ -768,18 +834,18 @@ export async function renderAdmin(app) {
     const off = e.target.closest('[data-off]');
     if (off) {
       if (!confirm('Deactivate this staff account? They will no longer be able to save quotes.')) return;
-      const { error } = await adminDeactivate(off.dataset.off);
+      const { error } = await setStatus(off.dataset.off, 'denied');
       if (error) alert(errText(error)); else location.reload();
       return;
     }
     const approve = e.target.closest('[data-approve]');
     const deny = e.target.closest('[data-deny]');
     if (approve) {
-      const { error } = await adminSetStatus(approve.dataset.approve, 'approved');
+      const { error } = await setStatus(approve.dataset.approve, 'approved');
       if (error) alert(errText(error)); else location.reload();
     }
     if (deny) {
-      const { error } = await adminSetStatus(deny.dataset.deny, 'denied');
+      const { error } = await setStatus(deny.dataset.deny, 'denied');
       if (error) alert(errText(error)); else location.reload();
     }
   });

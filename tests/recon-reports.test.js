@@ -123,6 +123,8 @@ async function renderReports({ allowed = true, failSpend = false } = {}) {
   const app = { innerHTML: '', querySelector: () => null };
   const context = {
     canApprove: () => allowed,
+    isStoreAdmin: () => false,
+    canOpenAdmin: () => false,
     selectedStoreId: () => 2,
     ctx: { stores: [FORD] },
     getReconMetrics: async (...args) => {
@@ -198,6 +200,8 @@ function navigation(initial, { signedIn = true, approver = true } = {}) {
     }) },
     isSignedIn: () => signedIn,
     canApprove: () => signedIn && approver,
+    isStoreAdmin: () => false,
+    canOpenAdmin: () => false,
     canViewRecon: () => signedIn,
     isAdmin: () => false,
     app: {},

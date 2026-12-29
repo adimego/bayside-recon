@@ -15,6 +15,8 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 let session = null;
 let profile = null;
 let roles = [];
+// Stores where this person is Store Admin (per-store admin). Global Admins use profiles.role.
+let storeAdminStores = [];
 let authReady = false;
 const listeners = new Set();
 
@@ -23,6 +25,16 @@ export function currentProfile() { return profile; }
 export function isSignedIn() { return Boolean(session?.user); }
 export function isApprovedStaff() { return profile?.status === 'approved'; }
 export function isAdmin() { return profile?.status === 'approved' && profile?.role === 'admin'; }
+// Store Admin: admin rights only at the stores granted to them. The database is the real gate.
+export function storeAdminStoreIds() { return isAdmin() ? [] : storeAdminStores; }
+export function isStoreAdmin() { return !isAdmin() && profile?.status === 'approved' && storeAdminStores.length > 0; }
+export function isStoreAdminAt(storeId) {
+  return isStoreAdmin() && storeId != null && storeAdminStores.some((id) => String(id) === String(storeId));
+}
+// Global Admin, or Store Admin at this store.
+export function isAdminAt(storeId) { return isAdmin() || isStoreAdminAt(storeId); }
+// Can open the Admin page: global Admin, or Store Admin (limited to their stores there).
+export function canOpenAdmin() { return isAdmin() || isStoreAdmin(); }
 // Recon roles (Shop, Approver, Sales) live in user_roles. Admin stays on profiles.role.
 // The database is the real gate; these only decide what the page shows.
 export function currentRoles() { return roles; }
@@ -30,10 +42,14 @@ export function hasRole(role) {
   if (profile?.status !== 'approved') return false;
   if (role === 'admin') return isAdmin();
   // Admin counts as Shop and Approver. Sales stays an explicit role.
+  // Store Admin is not Shop or Approver everywhere: use canShopAt / canApproveAt for one store.
   if (role === 'shop' || role === 'approver') return isAdmin() || roles.includes(role);
   return roles.includes(role);
 }
-export function canViewRecon() { return isAdmin() || (profile?.status === 'approved' && roles.length > 0); }
+export function canViewRecon() { return isAdmin() || isStoreAdmin() || (profile?.status === 'approved' && roles.length > 0); }
+// Shop / Approver rights for one store. Store Admin counts only at their Store Admin stores.
+export function canShopAt(storeId) { return isAdminAt(storeId) || (isApprovedStaff() && roles.includes('shop')); }
+export function canApproveAt(storeId) { return isAdminAt(storeId) || (isApprovedStaff() && roles.includes('approver')); }
 export function canShop() { return hasRole('shop'); }
 export function canApprove() { return hasRole('approver'); }
 
@@ -46,6 +62,7 @@ function notify() { for (const fn of listeners) fn({ session, profile }); }
 async function loadProfile() {
   profile = null;
   roles = [];
+  storeAdminStores = [];
   if (!session?.user) return;
   const { data, error } = await supabase
     .from('profiles')
@@ -64,6 +81,14 @@ async function loadProfile() {
       .eq('user_id', session.user.id);
     if (roleErr) console.error(roleErr);
     else roles = (roleRows || []).map((r) => r.role);
+    if (profile.role !== 'admin') {
+      const { data: saRows, error: saErr } = await supabase
+        .from('user_store_admins')
+        .select('store_id')
+        .eq('user_id', session.user.id);
+      if (saErr) console.error(saErr);
+      else storeAdminStores = (saRows || []).map((r) => r.store_id);
+    }
   }
 }
 
@@ -120,6 +145,7 @@ export async function signOut() {
   session = null;
   profile = null;
   roles = [];
+  storeAdminStores = [];
   notify();
 }
 
@@ -217,6 +243,21 @@ export async function adminListUserStores() {
 // Replaces the user's store assignments with exactly this list of store ids. Admin only.
 export async function adminSetStores(userId, storeIds) {
   return supabase.rpc('admin_set_stores', { p_user: userId, p_stores: storeIds });
+}
+
+// Store Admin grants, one row per person and store. Global Admins read all; Store Admins read their own and others'.
+export async function adminListStoreAdmins() {
+  return supabase.from('user_store_admins').select('user_id, store_id');
+}
+
+// Global Admin only: replace the stores where this person is Store Admin.
+export async function adminSetStoreAdmins(userId, storeIds) {
+  return supabase.rpc('admin_set_store_admins', { p_user: userId, p_stores: storeIds });
+}
+
+// Store Admin: approve, deny, or deactivate a user of their stores. The database checks the scope.
+export async function storeAdminSetStatus(profileId, status) {
+  return supabase.rpc('store_admin_set_status', { p_user: profileId, p_status: status });
 }
 
 export async function listNotifyPrefs() {

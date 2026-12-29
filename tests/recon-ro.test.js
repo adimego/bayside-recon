@@ -26,7 +26,7 @@ test('Shop and Admin can edit the RO # only while the vehicle is active', () => 
   }
   assert.equal(canEditRoNumber({ stage: 'CDJR Shop', archived_at: '2026-12-29T00:00:00Z' }, true), false);
   assert.equal(canEditRoNumber({ stage: 'CDJR Shop', exit_outcome: 'wholesale' }, true), false);
-  assert.match(ui, /canEditRoNumber\(v, canShop\(\)\)/);
+  assert.match(ui, /canEditRoNumber\(v, shopV\(\)\)/);
 });
 
 test('the tile shows the RO # directly under the stock number and nothing when blank', () => {

@@ -30,3 +30,13 @@ The recon code (`src/recon-ui.js`, `src/recon.js`, `src/recon-core.js`), the aut
 
 - Node: `node --test`
 - SQL suites in `supabase/tests/` are rollback-only and run against the shared Supabase project.
+
+## Store Admin
+
+A **Store Admin** is an admin for specific stores only. On the **Admin** page, a global Admin opens a user and ticks any number of stores under **Store Admin at**. Ticking a store also gives that person access to it. One person can be Store Admin at several stores, and at other stores they can see they keep only their normal roles.
+
+At a Store Admin store they can do what an Admin can: Shop and Approver work, RO #, additional tasks, Admin moves to any stage or Wholesale, restoring archived vehicles, the Wholesale list, reports for those stores, and managing that store's users (approve, deny, deactivate, roles except Admin, store access within their stores, notification settings).
+
+They cannot give or become a global Admin, grant Store Admin, change a global Admin or another Store Admin, change their own roles or stores, manage anyone who belongs to a store outside their Store Admin stores, change the global metrics start, delete shared saved items, or see saved quotes. The payment tool Admin page stays global-Admin only. Store Admin is stored per store in `public.user_store_admins` and enforced in the database. Removing a person's access to a store also removes Store Admin there. Pending access-request emails still go only to the existing admin address. Store Admins get approval-request emails for their stores by default, like Admins.
+
+Checks: `supabase/tests/recon_store_admin_checks.sql` (rollback-only).

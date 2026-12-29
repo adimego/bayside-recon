@@ -1,6 +1,6 @@
 // Bayside Recon: standalone recon site for every Bayside Auto Group store.
 // Routes: #/ (home), #/recon..., #/staff..., #/admin.
-import { initStaffAuth, onStaffChange, isSignedIn, isApprovedStaff, canViewRecon, isAdmin, currentProfile } from './staff.js';
+import { initStaffAuth, onStaffChange, isSignedIn, isApprovedStaff, canViewRecon, isAdmin, canOpenAdmin, currentProfile } from './staff.js';
 import { renderStaff, renderAdmin, updateStaffNav } from './staff-ui.js';
 import { renderRecon } from './recon-ui.js';
 import { FEED_BASE } from './photos.js';
@@ -46,7 +46,7 @@ function renderHome() {
     actions = '<a class="btn" href="#/staff">My account</a>';
   } else {
     status = `Signed in as ${esc(name || 'staff')}.`;
-    actions = `<a class="btn primary" href="#/recon">Open Recon</a>${isAdmin() ? ' <a class="btn" href="#/admin">Admin</a>' : ''}`;
+    actions = `<a class="btn primary" href="#/recon">Open Recon</a>${canOpenAdmin() ? ' <a class="btn" href="#/admin">Admin</a>' : ''}`;
   }
   app.innerHTML = `
     <section class="card recon-home">

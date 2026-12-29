@@ -364,7 +364,7 @@ test('totals show only in staff branches; Sales view and customer work sheet hav
   const sheet = ui.slice(ui.indexOf('async function renderWorksheet'));
   assert.equal(/totalsBlock|totalsFromTotals|workTotals|parts_cost|labor_cost/.test(sheet), false);
   const queue = ui.slice(ui.indexOf('async function renderApprovals'), ui.indexOf('async function renderMetrics'));
-  assert.match(queue, /if \(!canApprove\(\)\)/);
+  assert.match(queue, /if \(!canApprove\(\) && !isStoreAdmin\(\)\)/);
   assert.equal(queue.includes('totalsFromTotals(queueTotals.get(q.vehicle.id), true)'), true);
 });
 

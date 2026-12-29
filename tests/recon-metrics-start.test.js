@@ -73,6 +73,7 @@ async function setup({ admin = true, save } = {}) {
 
   const context = {
     canApprove: () => true,
+    isStoreAdmin: () => false,
     isAdmin: () => admin,
     selectedStoreId: () => 2,
     ctx: { stores: [] },
