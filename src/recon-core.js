@@ -49,13 +49,34 @@ export function formatDuration(ms) {
   return parts.join(' ') || '0m';
 }
 
-export function timeInStage(vehicle, now = Date.now(), metricsStart = null) {
+function stageElapsedMs(vehicle, now, metricsStart) {
   const entered = Date.parse(vehicle?.stage_entered_at);
-  if (!Number.isFinite(entered)) return '';
+  if (!Number.isFinite(entered)) return NaN;
   let start = entered;
   const floor = metricsStart ? Date.parse(metricsStart) : NaN;
   if (Number.isFinite(floor) && floor > start) start = floor;
-  return formatDuration(now - start);
+  return now - start;
+}
+
+export function timeInStage(vehicle, now = Date.now(), metricsStart = null) {
+  const entered = Date.parse(vehicle?.stage_entered_at);
+  if (!Number.isFinite(entered)) return '';
+  return formatDuration(stageElapsedMs(vehicle, now, metricsStart));
+}
+
+/** Badge for vehicles whose tile shows more than five days in an active recon stage. */
+export function overdueStageBadge(vehicles, stage, now = Date.now(), metricsStart = null) {
+  if (!STAGES.includes(stage) || stage === 'Frontline Ready') return '';
+  let count = 0;
+  for (const v of vehicles || []) {
+    if (v.stage !== stage) continue;
+    const elapsed = stageElapsedMs(v, now, metricsStart);
+    // The tiles show whole minutes, rounded down.
+    if (Number.isFinite(elapsed) && Math.floor(elapsed / 60000) > 5 * 24 * 60) count += 1;
+  }
+  if (!count) return '';
+  const label = `${count} ${count === 1 ? 'vehicle' : 'vehicles'} in this stage over 5 days`;
+  return `<span class="stage-overdue" role="img" title="${label}" aria-label="${label}">${count}</span>`;
 }
 
 export function stageCounts(vehicles) {

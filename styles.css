@@ -620,7 +620,14 @@ body.ad-dialog-open { overflow: hidden; }
   padding: .45rem .55rem; box-shadow: var(--shadow);
 }
 .stage-tab .sn { display: block; font-size: .72rem; font-weight: 700; color: var(--muted); letter-spacing: .01em; }
-.stage-tab .sc { display: block; font-size: 1.15rem; font-weight: 800; margin-top: .1rem; font-variant-numeric: tabular-nums; }
+.stage-tab .sc { display: flex; align-items: center; flex-wrap: wrap; gap: .15rem .4rem; min-width: 0; font-size: 1.15rem; font-weight: 800; margin-top: .1rem; font-variant-numeric: tabular-nums; }
+.stage-tab .stage-overdue {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem; border-radius: 999px;
+  background: var(--red); color: #fff; font-size: .72rem; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.stage-tab.active .stage-overdue { box-shadow: 0 0 0 1px rgba(255,255,255,.85); }
 .stage-tab.active { background: var(--black); border-color: var(--black); color: #fff; }
 .stage-tab.active .sn { color: rgba(255,255,255,.78); }
 .stage-tab:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }

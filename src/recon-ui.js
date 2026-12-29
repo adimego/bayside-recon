@@ -19,7 +19,7 @@ import {
   createOpenTaskDetails, openTaskListHtml, OPEN_TASKS_VIEW,
 } from './recon-tasks.js';
 import {
-  STAGES, ROLES, stageCounts, boardVehicles, pendingCountMap, timeInStage, vehicleTitle, stageIndex,
+  STAGES, ROLES, stageCounts, boardVehicles, pendingCountMap, timeInStage, overdueStageBadge, vehicleTitle, stageIndex,
   moveAction, formatEastern, itemTotal, kindLabel, statusLabel, formatMoney, validateItemInput, filterSavedItems,
   itemCounts, wholesaleState, buildQueue, queueSummary, buildTimeline, formatStamp,
   formatDays, formatSheetDate, stageBarWidths, sheetItems, overrideTargets,
@@ -312,6 +312,7 @@ async function renderBoard(app, getInventory) {
   });
 
   function draw() {
+    const now = Date.now();
     const counts = stageCounts(vehicles);
     const taskView = stage === OPEN_TASKS_VIEW;
     const taskVehicles = openTaskVehicles(vehicles, openTasks);
@@ -321,12 +322,11 @@ async function renderBoard(app, getInventory) {
     if (queueLink) queueLink.textContent = `Approval queue · ${counts['Pending Approval']} waiting`;
     stagesEl.innerHTML = STAGES.map((s) => `
       <button type="button" class="stage-tab${s === stage ? ' active' : ''}" data-stage="${esc(s)}" role="tab" aria-selected="${s === stage}">
-        <span class="sn">${esc(shortStage(s))}</span><span class="sc">${counts[s]}</span>
+        <span class="sn">${esc(shortStage(s))}</span><span class="sc">${counts[s]}${overdueStageBadge(vehicles, s, now, startAt)}</span>
       </button>`).join('') + `
       <button type="button" class="stage-tab ${taskView ? 'active' : ''}" data-stage="${OPEN_TASKS_VIEW}" role="tab" aria-selected="${taskView}">
         <span class="sn">Open Tasks</span><span class="sc">${openTasks.error ? '–' : taskVehicles.length}</span>
       </button>`;
-    const now = Date.now();
     const rows = taskView ? openTaskVehicles(vehicles, openTasks, text) : boardVehicles(vehicles, { stage, text });
     const searching = text.trim() !== '';
     document.getElementById('rc-search').placeholder = taskView
