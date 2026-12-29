@@ -12,6 +12,8 @@ import {
   decideAllItems, completeAllItems, listItemCostRows, sendApprovalRequest, setRoNumber,
 } from './recon.js';
 import { vehiclePhotoHtml, FEED_BASE } from './photos.js';
+import { supabase } from './staff.js';
+import { createVehicleTasks, loadOpenTaskCounts, openTaskBadge } from './recon-tasks.js';
 import {
   STAGES, ROLES, stageCounts, boardVehicles, pendingCountMap, timeInStage, vehicleTitle, stageIndex,
   moveAction, formatEastern, itemTotal, kindLabel, statusLabel, formatMoney, validateItemInput, filterSavedItems,
@@ -266,6 +268,7 @@ async function renderBoard(app, getInventory) {
       </form>
     </details>` : ''}`;
 
+  const openTaskCountsPromise = loadOpenTaskCounts(supabase);
   const [{ data, error }, wholesaleRes, archivedRes, startAt] = await Promise.all([
     listReconVehicles(),
     isAdmin() ? listWholesaleVehicles() : Promise.resolve({ data: [] }),
@@ -294,6 +297,7 @@ async function renderBoard(app, getInventory) {
 
   const stagesEl = document.getElementById('rc-stages');
   const listEl = document.getElementById('rc-list');
+  const openTasks = await openTaskCountsPromise;
 
   function draw() {
     const counts = stageCounts(vehicles);
@@ -342,7 +346,7 @@ async function renderBoard(app, getInventory) {
         <div>
           <div class="title">${esc(vehicleTitle(v))}</div>
           <div class="meta"><span class="badge used">Used</span>${storeBadge(v)} Stock ${esc(v.stock)}${searching ? ` · ${esc(stl(v.stage, v))}` : ''}</div>${roLine(v)}
-          <div class="nums"><span class="age">${esc(timeInStage(v, now, startAt))} in stage</span>${pend}${run}</div>
+          <div class="nums"><span class="age">${esc(timeInStage(v, now, startAt))} in stage</span>${pend}${run}${openTaskBadge(openTasks.get(v.id))}</div>
         </div>
       </a>`;
     }).join('')}</div>` + archivedHtml + wholesaleHtml;
@@ -469,6 +473,11 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
   const state = { v: null, events: [], items: [], approvals: [], sales: [], quotes: [], notes: [], startAt: '', editingId: null, msg: '', err: '' };
   app.innerHTML = '<a class="back" href="#/recon">← Recon board</a><div class="card"><p class="hint">Loading…</p></div>';
 
+  const additionalTasks = createVehicleTasks({
+    client: supabase,
+    getUser: () => ({ approved: isApprovedStaff(), admin: isAdmin(), roles: currentRoles() }),
+  });
+
   async function load() {
     const { data: v, error } = await getReconVehicle(stock, forStore?.id ?? null, selectedStoreId());
     if (error || !v) {
@@ -486,6 +495,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
       listVehicleQuotes(v.id),
       listItemNotes(v.id),
       metricsStart(),
+      additionalTasks.load(v),
     ]);
     state.events = evRes.data || [];
     state.items = itemRes.data || [];
@@ -667,6 +677,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
         </div>
         ${nextCard}
         ${itemsCard}
+        ${additionalTasks.html(v)}
         ${quotesCard}
         ${archived && !isWholesale && isAdmin() ? `
         <div class="card">
@@ -719,6 +730,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
     const root = document.getElementById('rc-vehicle');
     root.addEventListener('click', onClick);
     root.addEventListener('submit', onSubmit);
+    additionalTasks.bind(root);
     const roForm = root.querySelector('#rc-ro-form');
     if (roForm) {
       const saveRo = async (value) => {

@@ -823,6 +823,7 @@ body.adm-lock { overflow: hidden; }
 .rc-ro-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .rc-ro-controls input { flex: 1 1 10rem; min-width: 0; font: inherit; font-size: 16px; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
 .rc-ro-form .form-msg { margin: .4rem 0 0; }
+<<<<<<< Updated upstream
 /* Completion-time distribution */
 .dist-scroll { overflow-x: auto; }
 .dist-table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
@@ -847,3 +848,19 @@ body.adm-lock { overflow: hidden; }
 @media (max-width: 480px) {
   .tabs a { padding-left: .1rem; padding-right: .1rem; font-size: .78rem; }
 }
+=======
+
+@media screen {
+  .rcard .nums:has(.rc-open-tasks) { flex-wrap: wrap; }
+}
+.rcard .rc-open-tasks { color: var(--muted); font-weight: 600; border: 1px solid var(--line); border-radius: 999px; padding: .05rem .45rem; }
+.rc-task-list { list-style: none; margin: 0; padding: 0; }
+.rc-task { padding: .8rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.rc-task.is-done .rc-task-name { text-decoration: line-through; color: var(--muted); }
+.rc-task-form { display: flex; flex-direction: column; gap: .5rem; margin-top: .8rem; }
+.rc-task-form label { display: flex; flex-direction: column; gap: .35rem; font-weight: 600; }
+.rc-task-form input { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 16px; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.rc-task-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.rc-task-history { margin-top: .8rem; overflow-wrap: anywhere; }
+.rc-task-history summary { cursor: pointer; }
+>>>>>>> Stashed changes

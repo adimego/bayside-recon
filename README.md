@@ -14,6 +14,10 @@ It is only Recon: the recon board and vehicle pages for all five stores (CDJR VA
 
 The vehicle page has an optional **RO #** (repair order number) at the top of **Work items**. It is stored as text, up to 30 characters, in `recon_vehicles.ro_number`. Shop users and Admins can save, edit, or clear it in any active stage, for stores they can access. Everyone who can see the vehicle can see its RO #. The board tile shows it directly under the stock number, and the recon search matches it.
 
+## Additional tasks
+
+The vehicle page has an **Additional tasks** checklist below the work items. Approvers and Admins add, edit, and remove tasks in their stores. Shop users, Approvers, and Admins mark tasks done or reopen them. Sales can only view them. Tasks are separate from shop bill lines: they have no cost, do not affect metrics or stage changes, and are not included on the printed work sheet. Board tiles show the number of open tasks.
+
 ## Code
 
 The recon code (`src/recon-ui.js`, `src/recon.js`, `src/recon-core.js`), the auth and Supabase client (`src/staff.js`), and the staff/Admin screens (`src/staff-ui.js`) are copied from the payment tool. `src/photos.js` serves thumbnails from the payment tool site. `src/app.js` is the router and home page. Supabase Auth links (confirmation, password reset) return to this site (`RECON_SITE_URL` in `src/share.js`).
