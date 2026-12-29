@@ -360,7 +360,7 @@ test('totals show only in staff branches; Sales view and customer work sheet hav
   assert.equal(/totals/i.test(salesBranch), false);
   assert.equal(staffBranch.includes('${totalsBlock(state.items)}'), true);
   assert.equal(ui.includes('${run}'), true);
-  assert.match(ui, /const run = showItems &&/);
+  assert.match(ui, /const run = showCardItems &&/);
   const sheet = ui.slice(ui.indexOf('async function renderWorksheet'));
   assert.equal(/totalsBlock|totalsFromTotals|workTotals|parts_cost|labor_cost/.test(sheet), false);
   const queue = ui.slice(ui.indexOf('async function renderApprovals'), ui.indexOf('async function renderMetrics'));

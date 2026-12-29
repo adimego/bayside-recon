@@ -28,6 +28,7 @@ import {
   adminListStoreAdmins,
   adminSetStoreAdmins,
   storeAdminSetStatus,
+  storeAdminApproveSignup,
   storeAdminStoreIds,
   listNotifyPrefs,
   setNotifyPrefs,
@@ -481,7 +482,7 @@ export async function renderAdmin(app) {
     <div id="admin-root">
     <a class="back" href="#/staff">← My account</a>
     <h1>Admin</h1>
-    ${globalAdmin ? '' : '<p class="hint" id="ad-scope">You are a Store Admin. You can manage users of your stores only. Only an Admin for every store can give Admin or Store Admin access.</p>'}
+    ${globalAdmin ? '' : '<p class="hint" id="ad-scope">You are a Store Admin. You can manage users of your stores only and approve new requests by assigning them to your stores. Only an Admin for every store can give Admin or Store Admin access.</p>'}
     <details class="card adm-section" id="ad-pending-wrap">
       <summary><strong>Pending requests</strong> <span class="badge" id="ad-pending-count"></span></summary>
       <div id="ad-pending"><p class="hint">Loading…</p></div>
@@ -531,17 +532,6 @@ export async function renderAdmin(app) {
     pendingEl.innerHTML = `<p class="form-msg err">${esc(errText(pErr))}</p>`;
     return;
   }
-  const pending = profiles.filter((r) => r.status === 'pending');
-  document.getElementById('ad-pending-count').textContent = pending.length ? String(pending.length) : '';
-  pendingEl.innerHTML = pending.length ? pending.map((r) => `
-    <article class="qrow">
-      <div><strong>${esc(r.full_name)}</strong><div class="meta">${esc(r.email)}${r.phone ? ' · ' + esc(r.phone) : ''} · requested ${esc(formatSavedDate(r.created_at))}</div></div>
-      <div class="qactions">
-        <button class="btn small primary" type="button" data-approve="${esc(r.id)}">Approve</button>
-        <button class="btn small danger" type="button" data-deny="${esc(r.id)}">Deny</button>
-      </div>
-    </article>`).join('') : '<p class="hint">No pending requests.</p>';
-
   const myId = currentProfile()?.id;
   const stores = storeList || [];
   const storeName = (id) => stores.find((s) => String(s.id) === String(id))?.short_name || stores.find((s) => String(s.id) === String(id))?.name || '';
@@ -557,10 +547,25 @@ export async function renderAdmin(app) {
     storeAdminIds: storeAdmins.filter((s) => s.user_id === p.id).map((s) => Number(s.store_id)),
   }));
   // Mirrors private.store_admin_can_manage_user: not yourself, not a global Admin, not a
-  // Store Admin, and only people whose stores are all within your Store Admin stores.
+  // Store Admin, and only people with at least one store, all within your Store Admin stores.
   const canManage = (r) => globalAdmin || (
     r.id !== myId && r.role !== 'admin' && !(r.storeAdminIds || []).length
+    && (r.storeIds || []).length > 0
     && (r.storeIds || []).every((id) => myAdminStores.includes(Number(id))));
+  // A new signup with no store: a Store Admin can only approve it by assigning their stores.
+  const isNewSignup = (r) => !globalAdmin && r.id !== myId && r.status === 'pending' && r.role === 'staff'
+    && !r.approved_at && !r.approved_by && !(r.storeIds || []).length && !(r.storeAdminIds || []).length
+    && !roles.some((x) => x.user_id === r.id);
+  const signupApproval = (r, where) => `<div class="roles" data-signup-for="${esc(r.id)}" id="signup-${where}-${esc(r.id)}">
+      <fieldset class="roles">
+        <legend class="hint">Approve and assign to your stores</legend>
+        ${stores.filter((s) => myAdminStores.includes(Number(s.id))).map((s) => `<label class="role-box"><input type="checkbox" data-signup-store="${s.id}"> ${esc(s.name)}</label>`).join('')}
+      </fieldset>
+      <div class="qactions">
+        <button class="btn small primary" type="button" data-approve-signup="${esc(r.id)}">Approve and assign</button>
+      </div>
+      <span class="signup-msg hint" role="status"></span>
+    </div>`;
   const prefFor = (r) => prefs.find((row) => row.user_id === r.id)
     || { shop_stage: r.roles.includes('shop'), approval_request: r.roles.includes('approver') || r.role === 'admin' };
 
@@ -581,8 +586,9 @@ export async function renderAdmin(app) {
   }
 
   function drawList() {
-    const list = filterUsers(rows(), filters);
-    document.getElementById('ad-count').textContent = `${list.length} of ${profiles.length} ${profiles.length === 1 ? 'user' : 'users'}`;
+    const visible = rows().filter((r) => globalAdmin || r.id === myId || canManage(r) || isNewSignup(r));
+    const list = filterUsers(visible, filters);
+    document.getElementById('ad-count').textContent = `${list.length} of ${visible.length} ${visible.length === 1 ? 'user' : 'users'}`;
     staffEl.innerHTML = (loadErr ? `<p class="form-msg err">${esc(errText(loadErr))}</p>` : '') + (list.length ? `
       <ul class="adm-list">${list.map((r) => `
         <li><button type="button" class="adm-user" data-user="${esc(r.id)}">
@@ -591,6 +597,17 @@ export async function renderAdmin(app) {
           <span class="adm-user-go" aria-hidden="true">›</span>
         </button></li>`).join('')}</ul>` : '<p class="hint">No users match.</p>');
   }
+  const pending = rows().filter((r) => r.status === 'pending' && (globalAdmin || canManage(r) || isNewSignup(r)));
+  document.getElementById('ad-pending-count').textContent = pending.length ? String(pending.length) : '';
+  pendingEl.innerHTML = pending.length ? pending.map((r) => `
+    <article class="qrow">
+      <div><strong>${esc(r.full_name)}</strong><div class="meta">${esc(r.email)}${r.phone ? ' · ' + esc(r.phone) : ''} · requested ${esc(formatSavedDate(r.created_at))}</div></div>
+      ${!globalAdmin && isNewSignup(r) ? signupApproval(r, 'list') : `<div class="qactions">
+        <button class="btn small primary" type="button" data-approve="${esc(r.id)}">Approve</button>
+        <button class="btn small danger" type="button" data-deny="${esc(r.id)}">Deny</button>
+      </div>`}
+    </article>`).join('') : '<p class="hint">No pending requests.</p>';
+
   drawList();
 
   document.getElementById('ad-search').addEventListener('input', (e) => { filters.text = e.target.value; drawList(); });
@@ -613,6 +630,7 @@ export async function renderAdmin(app) {
     return `<fieldset class="roles" data-stores-for="${esc(r.id)}">
         <legend class="hint">Stores (what this person can see in Recon)</legend>
         ${choices.map((s) => `<label class="role-box"><input type="checkbox" data-store="${s.id}"${r.storeIds.map(Number).includes(Number(s.id)) ? ' checked' : ''}> ${esc(s.name)}</label>`).join('')}
+        ${globalAdmin ? '' : '<span class="hint">Keep at least one store.</span>'}
         <span class="roles-msg hint" role="status"></span>
       </fieldset>`;
   };
@@ -630,6 +648,7 @@ export async function renderAdmin(app) {
     const statusText = r.status === 'approved' ? 'Approved' : r.status === 'pending' ? 'Pending approval' : 'Deactivated';
     return `
       <p class="ad-status"><span class="badge ${r.status === 'approved' ? 'cert' : 'warn'}">${esc(statusText)}</span></p>
+      ${isNewSignup(r) ? signupApproval(r, 'panel') : ''}
       ${r.status === 'pending' && canManage(r) ? `
       <div class="qactions">
         <button class="btn small primary" type="button" data-approve="${esc(r.id)}">Approve</button>
@@ -718,6 +737,11 @@ export async function renderAdmin(app) {
       const sboxes = [...swrap.querySelectorAll('input[data-store]')];
       const ids = sboxes.filter((b) => b.checked).map((b) => Number(b.dataset.store));
       const smsg = swrap.querySelector('.roles-msg');
+      if (!globalAdmin && !ids.length) {
+        sbox.checked = true;
+        smsg.textContent = 'A user must keep at least one store. Ask an Admin for every store to remove the last store.';
+        return;
+      }
       sboxes.forEach((b) => { b.disabled = true; });
       smsg.textContent = 'Saving…';
       const { error } = await adminSetStores(swrap.dataset.storesFor, ids);
@@ -803,6 +827,26 @@ export async function renderAdmin(app) {
   }
 
   const setStatus = (id, status) => (globalAdmin ? adminSetStatus(id, status) : storeAdminSetStatus(id, status));
+  const approveSignup = async (e) => {
+    const btn = e.target.closest('[data-approve-signup]');
+    if (!btn) return;
+    const wrap = btn.closest('[data-signup-for]');
+    const msg = wrap.querySelector('.signup-msg');
+    const ids = [...wrap.querySelectorAll('input[data-signup-store]:checked')].map((b) => Number(b.dataset.signupStore));
+    if (!ids.length) {
+      msg.textContent = 'Choose at least one store to approve this request.';
+      return;
+    }
+    btn.disabled = true;
+    msg.textContent = 'Saving…';
+    const { error } = await storeAdminApproveSignup(btn.dataset.approveSignup, ids);
+    if (error) {
+      btn.disabled = false;
+      msg.textContent = errText(error, 'Could not approve.');
+    } else location.reload();
+  };
+  root.addEventListener('click', approveSignup);
+  drawer.addEventListener('click', approveSignup);
 
   root.addEventListener('click', async (e) => {
     const approve = e.target.closest('[data-approve]');

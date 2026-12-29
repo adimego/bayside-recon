@@ -367,9 +367,10 @@ async function renderBoard(app, getInventory) {
     }
     listEl.innerHTML = `<div class="rboard">${rows.map((v) => {
       const n = pending.get(v.id) || 0;
-      const pend = showItems ? (n ? `<span class="pend">${n} pending</span>` : '<span class="pend none">No pending items</span>') : '';
+      const showCardItems = canShopAt(v.store_id) || canApproveAt(v.store_id);
+      const pend = showCardItems ? (n ? `<span class="pend">${n} pending</span>` : '<span class="pend none">No pending items</span>') : '';
       const vt = totals.get(v.id);
-      const run = showItems && vt && vt.lineCount ? `<span class="pend">${esc(formatMoney(vt.running))} ${vt.pendingCount ? 'approved + pending' : 'approved'}</span>` : '';
+      const run = showCardItems && vt && vt.lineCount ? `<span class="pend">${esc(formatMoney(vt.running))} ${vt.pendingCount ? 'approved + pending' : 'approved'}</span>` : '';
       return `<a class="rcard" href="${vlink(v)}">
         ${photoFor(v, invMap)}
         <div>
@@ -498,7 +499,7 @@ async function renderArchive(app, getInventory) {
 
 async function renderVehicle(app, stock, getInventory, forStore = null) {
   const invMap = inventoryByStock(getInventory());
-  const showItems = canSeeItems();
+  let showItems = canSeeItems();
   // Rights for this vehicle's store. A Store Admin has admin rights only at their Store Admin stores.
   const shopV = () => canShopAt(state.v?.store_id);
   const approveV = () => canApproveAt(state.v?.store_id);
@@ -519,6 +520,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
       return;
     }
     state.v = v;
+    showItems = shopV() || approveV();
     // Opening a vehicle from another store switches the board to that store.
     if (storeOf(v) && ctx.selected !== 'all' && ctx.selected !== storeOf(v).code) setStore(storeOf(v).code);
     const [evRes, itemRes, apprRes, salesRes, quoteRes, noteRes, startAt] = await Promise.all([

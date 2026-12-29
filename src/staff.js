@@ -260,6 +260,11 @@ export async function storeAdminSetStatus(profileId, status) {
   return supabase.rpc('store_admin_set_status', { p_user: profileId, p_status: status });
 }
 
+// Store Admin: approve a new signup and assign it to one or more of their stores in one action.
+export async function storeAdminApproveSignup(profileId, storeIds) {
+  return supabase.rpc('store_admin_approve_signup', { p_user: profileId, p_stores: storeIds });
+}
+
 export async function listNotifyPrefs() {
   return supabase.rpc('recon_get_notify_prefs');
 }
