@@ -9,7 +9,7 @@ import {
   getReconMetrics, adminMoveVehicle, listWholesaleVehicles,
   listArchivedVehicles, listVehicleQuotes, restoreReconVehicle, returnFromWholesale,
   listItemNotes, addItemNote, getMetricsStart, setMetricsStart,
-  decideAllItems, completeAllItems, listItemCostRows, sendApprovalRequest,
+  decideAllItems, completeAllItems, listItemCostRows, sendApprovalRequest, setRoNumber,
 } from './recon.js';
 import { vehiclePhotoHtml, FEED_BASE } from './photos.js';
 import {
@@ -20,6 +20,7 @@ import {
   isArchived, archiveReason, archiveLeftAt, archiveVehicles, metricsAveragesLabel, maskCosts,
   workTotals, workTotalsByVehicle,
   stageLabel, storeText, vehicleHash, resolveStoreChoice, storeOptions, inStore, storeAddressLines,
+  RO_MAX_LENGTH, validateRoNumber, canEditRoNumber,
 } from './recon-core.js';
 import { sharedQuoteUrl, customerFirstName } from './share.js';
 
@@ -152,6 +153,10 @@ async function loadStorePhotos() {
   }));
 }
 
+function roLine(v) {
+  return v.ro_number ? `<div class="meta rc-ro">RO # ${esc(v.ro_number)}</div>` : '';
+}
+
 function photoFor(v, invMap) {
   // Each store only uses its own feed, so another store's stock number never borrows a photo.
   const code = storeOf(v)?.code;
@@ -235,7 +240,7 @@ async function renderBoard(app, getInventory) {
       <a class="btn small" href="#/recon/archive">Archive</a>
     </div>
     <div class="stages" id="rc-stages" role="tablist" aria-label="Recon stages"></div>
-    <input class="search" id="rc-search" type="search" placeholder="Search stock, VIN, year, make, or model, including archive" aria-label="Search recon vehicles" autocomplete="off">
+    <input class="search" id="rc-search" type="search" placeholder="Search stock, RO #, VIN, year, make, or model, including archive" aria-label="Search recon vehicles" autocomplete="off">
     <div id="rc-list"></div>
     ${canShop() && storeId ? `
     <details class="card" id="rc-add-wrap">
@@ -304,7 +309,7 @@ async function renderBoard(app, getInventory) {
               ${photoFor(v, invMap)}
               <div>
                 <div class="title">${esc(vehicleTitle(v))}</div>
-                <div class="meta"><span class="badge declined">Wholesale</span>${storeBadge(v)} Stock ${esc(v.stock)}</div>
+                <div class="meta"><span class="badge declined">Wholesale</span>${storeBadge(v)} Stock ${esc(v.stock)}</div>${roLine(v)}
               </div>
             </a>`).join('')}</div>
         </div>`
@@ -328,7 +333,7 @@ async function renderBoard(app, getInventory) {
         ${photoFor(v, invMap)}
         <div>
           <div class="title">${esc(vehicleTitle(v))}</div>
-          <div class="meta"><span class="badge used">Used</span>${storeBadge(v)} Stock ${esc(v.stock)}${searching ? ` · ${esc(stl(v.stage, v))}` : ''}</div>
+          <div class="meta"><span class="badge used">Used</span>${storeBadge(v)} Stock ${esc(v.stock)}${searching ? ` · ${esc(stl(v.stage, v))}` : ''}</div>${roLine(v)}
           <div class="nums"><span class="age">${esc(timeInStage(v, now, startAt))} in stage</span>${pend}${run}</div>
         </div>
       </a>`;
@@ -409,7 +414,7 @@ function archiveCard(v, invMap) {
     ${photoFor(v, invMap)}
     <div>
       <div class="title">${esc(vehicleTitle(v))}</div>
-      <div class="meta"><span class="badge declined">Archived</span>${storeBadge(v)}${reason ? ` <span class="badge ${reason === 'Wholesale' ? 'declined' : 'used'}">${esc(reason)}</span>` : ''} Stock ${esc(v.stock)}${v.vin ? ` · VIN ${esc(v.vin)}` : ''}</div>
+      <div class="meta"><span class="badge declined">Archived</span>${storeBadge(v)}${reason ? ` <span class="badge ${reason === 'Wholesale' ? 'declined' : 'used'}">${esc(reason)}</span>` : ''} Stock ${esc(v.stock)}${v.vin ? ` · VIN ${esc(v.vin)}` : ''}</div>${roLine(v)}
       <div class="nums"><span class="age">${left ? esc(formatEastern(left)) : ''}</span><span class="pend">${esc(work)}</span><span class="pend">${quotes} ${quotes === 1 ? 'quote' : 'quotes'}</span></div>
     </div>
   </a>`;
@@ -423,7 +428,7 @@ async function renderArchive(app, getInventory) {
       <h1>Archive</h1>
     </div>
     <p class="hint">Vehicles that left the recon process: units that left the inventory, Wholesale exits, and Frontline Ready units that later sold. Saved quotes and shop work stay with the vehicle.</p>
-    <input class="search" id="ar-search" type="search" placeholder="Search stock, VIN, year, make, or model" aria-label="Search archived vehicles" autocomplete="off">
+    <input class="search" id="ar-search" type="search" placeholder="Search stock, RO #, VIN, year, make, or model" aria-label="Search archived vehicles" autocomplete="off">
     <div id="ar-list"><p class="hint">Loading…</p></div>`;
 
   const { data, error } = await listArchivedVehicles();
@@ -549,9 +554,24 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
       <button class="btn primary" type="button" id="rc-request" data-act="move" data-to="${esc(act.to)}" ${act.enabled ? '' : 'disabled'}>Request approval</button>
       ${act.hint ? `<p class="hint">${esc(act.hint)}</p>` : ''}` : '';
 
+    const roEditable = canEditRoNumber(v, canShop());
+    const roValue = state.roDraft ?? v.ro_number ?? '';
+    const roSection = roEditable ? `
+        <form id="rc-ro-form" class="rc-ro-form">
+          <label for="rc-ro-input">RO # <span class="hint">(optional)</span></label>
+          <div class="rc-ro-controls">
+            <input id="rc-ro-input" name="ro_number" type="text" maxlength="${RO_MAX_LENGTH}" value="${esc(roValue)}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Repair order number">
+            <button class="btn small primary" type="submit">Save RO #</button>
+            ${v.ro_number ? '<button class="btn small" type="button" id="rc-ro-clear">Clear</button>' : ''}
+          </div>
+          <p class="form-msg ${state.roErr ? 'err' : 'ok'}" id="rc-ro-msg" role="status" ${state.roErr || state.roMsg ? '' : 'hidden'}>${esc(state.roErr || state.roMsg || '')}</p>
+        </form>` : v.ro_number ? `
+        <div class="rc-ro-form" id="rc-ro-view"><strong>RO # ${esc(v.ro_number)}</strong></div>` : '';
+
     const itemsCard = !showItems ? `
       <div class="card">
         <h2>Approved work</h2>
+        ${roSection}
         ${state.sales.length ? state.sales.map((it) => `
           <div class="item"><div class="item-top"><div class="item-name">${esc(it.description)}</div></div>
           <div class="item-flags"><span class="badge ${it.kind === 'required' ? 'required' : 'recommended'}">${esc(kindLabel(it.kind))}</span><span class="badge ${esc(it.status)}">${esc(statusLabel(it.status))}</span></div>
@@ -560,6 +580,7 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
       </div>` : `
       <div class="card">
         <h2>Work items</h2>
+        ${roSection}
         ${inShop ? message : ''}
         ${canAddLine ? `
           <a class="btn rc-wide" href="${vlink(v, '/saved')}">Add from saved items</a>
@@ -690,6 +711,32 @@ async function renderVehicle(app, stock, getInventory, forStore = null) {
     const root = document.getElementById('rc-vehicle');
     root.addEventListener('click', onClick);
     root.addEventListener('submit', onSubmit);
+    const roForm = root.querySelector('#rc-ro-form');
+    if (roForm) {
+      const saveRo = async (value) => {
+        state.roErr = '';
+        state.roMsg = '';
+        const parsed = validateRoNumber(value);
+        if (!parsed.ok) { state.roErr = parsed.error; state.roDraft = value; draw(); return; }
+        roForm.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        const { data, error } = await setRoNumber(state.v.id, parsed.value);
+        if (error) {
+          state.roErr = error.message || 'Could not save the RO #.';
+          state.roDraft = value;
+        } else {
+          state.v.ro_number = data?.ro_number ?? null;
+          state.roDraft = null;
+          state.roMsg = state.v.ro_number ? 'RO # saved.' : 'RO # cleared.';
+        }
+        draw();
+      };
+      roForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        saveRo(roForm.elements.ro_number.value);
+      });
+      roForm.querySelector('#rc-ro-clear')?.addEventListener('click', () => saveRo(''));
+    }
   }
 
   function fail(error, fallback) {

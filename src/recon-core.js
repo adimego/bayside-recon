@@ -2,6 +2,21 @@
 // The database enforces every rule (stage order, roles, Wholesale). These
 // helpers only decide what to show and which buttons to offer.
 
+export const RO_MAX_LENGTH = 30;
+
+/** Trim an entered RO #. Blank clears it. Letters and leading zeros are kept. */
+export function validateRoNumber(value) {
+  const ro = String(value ?? '').trim();
+  if ([...ro].length > RO_MAX_LENGTH) return { ok: false, error: `RO # can be at most ${RO_MAX_LENGTH} characters.` };
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(ro)) return { ok: false, error: 'RO # must be a single line.' };
+  return { ok: true, value: ro || null };
+}
+
+/** Same rule as adding shop lines: Shop and Admin, in any active stage. Not archived or Wholesale. */
+export function canEditRoNumber(v, canShop) {
+  return Boolean(v && canShop && !v.archived_at && !v.exit_outcome);
+}
+
 export const STAGES = ['New Arrival', 'CDJR Shop', 'Pending Approval', 'CDJR Shop Approved', 'Frontline Ready'];
 export const ROLES = [
   { id: 'shop', label: 'Shop' },
@@ -56,7 +71,7 @@ export function vehicleTitle(v) {
 export function matchesSearch(v, text) {
   const q = String(text || '').trim().toLowerCase();
   if (!q) return true;
-  const hay = `${v.stock} ${v.vin || ''} ${vehicleTitle(v)}`.toLowerCase();
+  const hay = `${v.stock} ${v.vin || ''} ${vehicleTitle(v)}${v.ro_number ? ' ' + v.ro_number : ''}`.toLowerCase();
   return q.split(/\s+/).every((word) => hay.includes(word));
 }
 

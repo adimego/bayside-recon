@@ -3,7 +3,7 @@
 // stamps who and when on the server. Nothing here can skip a rule.
 import { supabase } from './staff.js';
 
-const VEHICLE_COLS = 'id, stock, vin, year, make, model, trim_level, stage, stage_entered_at, source, archived_at, exit_outcome, exited_at, created_at, store_id';
+const VEHICLE_COLS = 'id, stock, vin, year, make, model, trim_level, stage, stage_entered_at, source, archived_at, exit_outcome, exited_at, created_at, store_id, ro_number';
 
 // Stores the signed-in user can see (admins: all; everyone else: their assignments).
 export async function listStores() {
@@ -233,8 +233,22 @@ export async function listWholesaleVehicles() {
     .limit(500);
 }
 
+export async function setRoNumber(vehicleId, roNumber) {
+  return supabase.rpc('recon_set_ro_number', { p_vehicle: vehicleId, p_ro_number: roNumber ?? null });
+}
+
 export async function listArchivedVehicles() {
-  return supabase.rpc('recon_archive_list');
+  // The archive function returns fixed columns; add the saved RO #s read through row security.
+  const [res, ro] = await Promise.all([
+    supabase.rpc('recon_archive_list'),
+    supabase.from('recon_vehicles').select('id, ro_number')
+      .not('ro_number', 'is', null)
+      .or('archived_at.not.is.null,exit_outcome.not.is.null')
+      .limit(2000),
+  ]);
+  if (res.error || !res.data || ro.error || !ro.data) return res;
+  const byId = new Map(ro.data.map((r) => [r.id, r.ro_number]));
+  return { ...res, data: res.data.map((v) => (byId.has(v.id) ? { ...v, ro_number: byId.get(v.id) } : v)) };
 }
 
 export async function listVehicleQuotes(vehicleId) {

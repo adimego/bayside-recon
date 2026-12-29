@@ -815,3 +815,11 @@ body.adm-lock { overflow: hidden; }
 .recon-home .btns { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .recon-home-list { margin: 0.25rem 0 0; padding-left: 1.2rem; }
 .recon-home-list li { margin: 0.25rem 0; }
+
+/* RO # (repair order number) */
+.rc-ro { overflow-wrap: anywhere; }
+.rc-ro-form { margin: 0 0 1rem; padding-bottom: .9rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.rc-ro-form label { display: block; font-weight: 600; margin-bottom: .35rem; }
+.rc-ro-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.rc-ro-controls input { flex: 1 1 10rem; min-width: 0; font: inherit; font-size: 16px; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.rc-ro-form .form-msg { margin: .4rem 0 0; }
