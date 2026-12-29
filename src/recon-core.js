@@ -407,11 +407,16 @@ export function stageBarWidths(stages) {
   });
 }
 
-/** Completed work only, oldest completion first, for the customer work sheet. */
-export function sheetItems(rows) {
-  return (rows || [])
+/** Customer work sheet: completed work, oldest completion first, then optionally approved work not yet completed. */
+export function sheetItems(rows, includeApproved = false) {
+  const completed = (rows || [])
     .filter((r) => r.status === 'completed')
     .sort((a, b) => (Date.parse(a.completed_at) || 0) - (Date.parse(b.completed_at) || 0) || String(a.description).localeCompare(b.description));
+  if (!includeApproved) return completed;
+  const approved = (rows || [])
+    .filter((r) => r.status === 'approved')
+    .sort((a, b) => String(a.description).localeCompare(b.description));
+  return [...completed, ...approved];
 }
 
 /** Replace dollar amounts with "[cost hidden]". Used for the customer work sheet. */

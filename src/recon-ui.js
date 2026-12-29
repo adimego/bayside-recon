@@ -1325,13 +1325,25 @@ async function renderWorksheet(app, stock, forStore = null) {
     app.innerHTML = `<a class="back" href="${back}">← Vehicle</a><div class="card"><p class="form-msg err">${esc(wErr.message || 'Could not load the work sheet.')}</p></div>`;
     return;
   }
-  const items = sheetItems(data || []);
   app.innerHTML = `
     <div class="sheet-toolbar">
       <a class="back" href="${back}">← Vehicle</a>
-      <button class="btn primary" type="button" id="rc-print">Print</button>
+      <div class="sheet-actions">
+        <label for="rc-sheet-choice">Work to print</label>
+        <select id="rc-sheet-choice">
+          <option value="completed">Completed work</option>
+          <option value="approved">All approved work</option>
+        </select>
+        <button class="btn primary" type="button" id="rc-print">Print</button>
+      </div>
     </div>
-    <div class="sheet-frame"><div class="sheet-page">
+    <div class="sheet-frame"><div class="sheet-page" id="rc-sheet-page"></div></div>`;
+  const sheetPage = document.getElementById('rc-sheet-page');
+  const choice = document.getElementById('rc-sheet-choice');
+  function drawSheet() {
+    const allApproved = choice.value === 'approved';
+    const items = sheetItems(data || [], allApproved);
+    sheetPage.innerHTML = `
       <div class="sheet-brand">
         <img src="assets/bayside-wordmark@2x.png" width="129" height="56" alt="Bayside">
         <div class="sheet-addr">
@@ -1341,29 +1353,40 @@ async function renderWorksheet(app, stock, forStore = null) {
           ${storeOf(v)?.phone ? esc(storeOf(v).phone) : ''}
         </div>
       </div>
-      <h1>Work completed on this vehicle</h1>
-      <p class="sheet-lead">A record of recon work finished at Bayside, for your files.</p>
+      <h1>${allApproved ? 'Approved work for this vehicle' : 'Work completed on this vehicle'}</h1>
+      <p class="sheet-lead">${allApproved ? 'A list of recon work approved for this vehicle, showing what is completed and what is still to be done.' : 'A record of recon work finished at Bayside, for your files.'}</p>
       <div class="veh-block">
         <h2>${esc(vehicleTitle(v))}</h2>
         <p>Stock ${esc(v.stock)}${v.vin ? ` · VIN ${esc(v.vin)}` : ''}</p>
       </div>
-      <table class="work-table">
+      <table class="work-table${allApproved ? ' work-table-approved' : ''}">
         <thead>
-          <tr><th>Work completed</th><th>Type</th><th>Completed</th></tr>
+          ${allApproved
+            ? '<tr><th style="width:36%">Approved work</th><th style="width:29%">Type</th><th style="text-align:right; white-space:nowrap">Status</th></tr>'
+            : '<tr><th>Work completed</th><th>Type</th><th>Completed</th></tr>'}
         </thead>
         <tbody>
           ${items.length ? items.map((it) => `
             <tr>
               <td>${esc(maskCosts(it.description))}</td>
               <td>${esc(kindLabel(it.kind))}</td>
-              <td>${esc(formatSheetDate(it.completed_at))}</td>
-            </tr>`).join('') : '<tr><td colspan="3">No work has been completed on this vehicle yet.</td></tr>'}
+              <td>${allApproved
+                ? (it.status === 'completed'
+                  ? esc(it.completed_at && formatSheetDate(it.completed_at) ? `Completed · ${formatSheetDate(it.completed_at)}` : 'Completed')
+                  : '<strong>Approved — not yet completed</strong>')
+                : esc(formatSheetDate(it.completed_at))}</td>
+            </tr>`).join('') : `<tr><td colspan="3">${allApproved ? 'No work has been approved or completed on this vehicle yet.' : 'No work has been completed on this vehicle yet.'}</td></tr>`}
         </tbody>
       </table>
       <p class="sheet-foot">
         Bayside Chrysler Dodge Jeep Ram · King George, VA · baysidecdjrva.com<br>
-        This list includes only work completed on this vehicle. It is provided for customer records.
+        ${allApproved
+          ? 'This list includes completed and approved work for this vehicle. It is provided for customer records.'
+          : 'This list includes only work completed on this vehicle. It is provided for customer records.'}
       </p>
-    </div></div>`;
+    `;
+  }
+  choice.addEventListener('change', drawSheet);
+  drawSheet();
   document.getElementById('rc-print').addEventListener('click', () => window.print());
 }
