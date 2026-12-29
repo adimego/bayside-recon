@@ -5,6 +5,7 @@ import {
   isApprovedStaff,
   isAdmin,
   canViewRecon,
+  canApprove,
   requestAccount,
   signIn,
   signOut,
@@ -103,6 +104,8 @@ export function updateStaffNav() {
   }
   const reconTab = document.querySelector('.tabs a[data-tab="recon"]');
   if (reconTab) reconTab.hidden = !canViewRecon();
+  const reportsTab = document.querySelector('.tabs a[data-tab="reports"]');
+  if (reportsTab) reportsTab.hidden = !(isSignedIn() && canApprove());
   if (adminTab) {
     adminTab.hidden = !isAdmin();
   }

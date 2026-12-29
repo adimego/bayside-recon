@@ -23,6 +23,10 @@ import {
   RO_MAX_LENGTH, validateRoNumber, canEditRoNumber,
 } from './recon-core.js';
 import { sharedQuoteUrl, customerFirstName } from './share.js';
+import { getReconCompletionDistribution } from './recon.js';
+import { completionDistributionHtml } from './recon-distribution.js';
+import { getReconSpendReport } from './recon.js';
+import { spendReportHtml, bindSpendReport } from './recon-spend.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -195,7 +199,12 @@ export async function renderRecon(app, parts = [], getInventory = () => []) {
   });
   const body = document.getElementById('rc-body');
   if (parts[1] === 'approvals') return renderApprovals(body, getInventory);
-  if (parts[1] === 'metrics') return renderMetrics(body);
+  if (parts[1] === 'metrics' || parts[1] === 'shop-time') {
+    const query = location.hash.includes('?') ? location.hash.slice(location.hash.indexOf('?')) : '';
+    location.replace('#/reports' + query);
+    return;
+  }
+  if (parts[1] === 'reports') return renderMetrics(body, getInventory);
   if (parts[1] === 'archive') return renderArchive(body, getInventory);
   return renderBoard(body, getInventory);
 }
@@ -235,7 +244,6 @@ async function renderBoard(app, getInventory) {
     <p class="hint" id="rc-summary">Loading…</p>
     <div class="rc-links">
       ${canApprove() ? '<a class="btn small primary" href="#/recon/approvals" id="rc-queue-link">Approval queue</a>' : ''}
-      ${canApprove() ? '<a class="btn small" href="#/recon/metrics">Shop time</a>' : ''}
       ${showItems ? '<a class="btn small" href="#/recon/saved">Saved items</a>' : ''}
       <a class="btn small" href="#/recon/archive">Archive</a>
     </div>
@@ -1157,15 +1165,27 @@ async function renderApprovals(app, getInventory) {
   await load();
 }
 
-async function renderMetrics(app) {
+async function renderMetrics(app, getInventory = () => []) {
   if (!canApprove()) {
-    app.innerHTML = '<a class="back" href="#/recon">← Recon board</a><div class="card"><h1>Shop time</h1><p>Shop time is for Approvers and Admins.</p></div>';
+    app.innerHTML = '<div class="card"><h1>Reports</h1><p>Reports are for Approvers and Admins.</p></div>';
     return;
   }
-  app.innerHTML = '<a class="back" href="#/recon">← Recon board</a><div class="card"><p class="hint">Loading…</p></div>';
-  const { data, error } = await getReconMetrics(30, selectedStoreId());
+  app.innerHTML = '<div class="card"><p class="hint">Loading…</p></div>';
+  const storeId = selectedStoreId();
+  // Every store the user can access, for the side-by-side distribution. The database enforces access.
+  const distributionPromise = Promise.resolve()
+    .then(() => getReconCompletionDistribution(30))
+    .catch((err) => ({ data: null, error: err || new Error('Could not load distribution.') }));
+  const spendPromise = Promise.resolve()
+    .then(() => getReconSpendReport(30, storeId))
+    .catch((err) => ({ data: null, error: err || new Error('Could not load spend report.') }));
+  const { data, error } = await getReconMetrics(30, storeId);
+  const distribution = await distributionPromise;
+  const spend = await spendPromise;
+  const spendFeeds = { 'cdjr-va': getInventory() || [] };
+  for (const [code, map] of Object.entries(storePhotoMaps)) spendFeeds[code] = [...map.values()];
   if (error || !data) {
-    app.innerHTML = `<a class="back" href="#/recon">← Recon board</a><div class="card"><p class="form-msg err">${esc(error?.message || 'Could not load shop time.')}</p></div>`;
+    app.innerHTML = `<div class="card"><p class="form-msg err">${esc(error?.message || 'Could not load reports.')}</p></div>`;
     return;
   }
   const bars = stageBarWidths(data.stages || []);
@@ -1174,7 +1194,7 @@ async function renderMetrics(app) {
   const unitWord = (n) => (n === 1 ? 'unit' : 'units');
   app.innerHTML = `
     <div class="staff-head">
-      <h1>Shop time</h1>
+      <h1>Reports</h1>
       <div class="staff-user"><span>${esc(currentProfile()?.full_name || '')}</span>${roleLine() ? ` · <span>${esc(roleLine())}</span>` : ''}</div>
     </div>
     <p class="hint">${esc(metricsAveragesLabel(data.metrics_start, Date.now(), data.days || 30))}</p>
@@ -1193,6 +1213,8 @@ async function renderMetrics(app) {
         <div class="sub">New Arrival to Frontline Ready · ${overallUnits} ${unitWord(overallUnits)} finished</div>
       </div>
     </div>
+    ${completionDistributionHtml(distribution?.data, ctx.stores, { error: distribution?.error, selectedId: storeId })}
+    ${spendReportHtml(spend?.data, ctx.stores, { error: spend?.error, feeds: spendFeeds, selectedId: storeId })}
     <div class="card">
       <h2>Time in each stage</h2>
       ${bars.map((s) => `
@@ -1209,6 +1231,7 @@ async function renderMetrics(app) {
       <div class="stat-row"><span>Units marked Wholesale</span><span>${wholesaleUnits}</span></div>
       <div class="stat-row"><span>Average time to exit</span><span>${esc(formatDays(data.wholesale?.avg_seconds))}</span></div>
     </div>`;
+  bindSpendReport(app, spend?.data, ctx.stores, spendFeeds);
 }
 
 async function renderWorksheet(app, stock, forStore = null) {

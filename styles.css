@@ -823,3 +823,27 @@ body.adm-lock { overflow: hidden; }
 .rc-ro-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .rc-ro-controls input { flex: 1 1 10rem; min-width: 0; font: inherit; font-size: 16px; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
 .rc-ro-form .form-msg { margin: .4rem 0 0; }
+/* Completion-time distribution */
+.dist-scroll { overflow-x: auto; }
+.dist-table { width: 100%; border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.dist-table th, .dist-table td { padding: .5rem .6rem; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.dist-table thead th { font-size: .8rem; color: var(--muted); border-bottom: 2px solid var(--ink); }
+.dist-table th:first-child { text-align: left; padding-left: 0; position: sticky; left: 0; background: var(--card); }
+.dist-table tbody th { font-weight: 400; }
+.dist-table tfoot th, .dist-table tfoot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
+.dist-table .dist-group { font-weight: 700; background: var(--bg); }
+.dist-table .dist-selected { background: #fbf0f0; }
+.dist-note { margin: .6rem 0 0; }
+
+.spend-select { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: 1rem 0 .75rem; font-weight: 600; }
+.spend-select select { font: inherit; font-weight: 400; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); max-width: 100%; }
+.tabs a[hidden] { display: none; }
+.spend-select select { width: auto; flex: 1 1 12rem; max-width: 22rem; }
+@media (max-width: 767px) {
+  #rc-spend-report .dist-table th, #rc-spend-report .dist-table td { padding: .5rem .3rem; white-space: normal; }
+  #rc-spend-report .dist-table th:first-child { padding-left: 0; }
+  #rc-spend-report .dist-table th:last-child, #rc-spend-report .dist-table td:last-child { padding-right: 0; }
+}
+@media (max-width: 480px) {
+  .tabs a { padding-left: .1rem; padding-right: .1rem; font-size: .78rem; }
+}

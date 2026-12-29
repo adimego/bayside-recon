@@ -218,6 +218,14 @@ export async function getReconMetrics(days = 30, storeId = null) {
   return supabase.rpc('recon_metrics', { p_days: days, p_store: storeId || null });
 }
 
+export async function getReconCompletionDistribution(days = 30, storeId = null) {
+  return supabase.rpc('recon_completion_distribution', { p_days: days, p_store: storeId || null });
+}
+
+export async function getReconSpendReport(days = 30, storeId = null) {
+  return supabase.rpc('recon_spend_report', { p_days: days, p_store: storeId || null });
+}
+
 export async function adminMoveVehicle(vehicleId, to, reason) {
   return supabase.rpc('recon_admin_move', { p_vehicle: vehicleId, p_to: to, p_reason: reason || null });
 }

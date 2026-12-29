@@ -60,7 +60,7 @@ function renderHome() {
       <ul class="recon-home-list">
         <li>Follow each pre-owned vehicle from New Arrival to Frontline Ready.</li>
         <li>Shop: add work lines, notes, and photos of the shop bill, then ask for approval.</li>
-        <li>Approvers: approve or decline lines, mark Wholesale, and check shop time.</li>
+        <li>Approvers: approve or decline lines, mark Wholesale, and check reports.</li>
         <li>Admins: approve accounts and set each person's roles and stores.</li>
       </ul>
     </section>`;
@@ -68,11 +68,25 @@ function renderHome() {
 
 function route() {
   updateStaffNav();
-  const hash = location.hash.replace(/^#/, '') || '/';
-  const [path] = hash.split('?');
-  const parts = path.split('/').filter(Boolean);
+  let hash = location.hash.replace(/^#/, '') || '/';
+  let [path] = hash.split('?');
+  let parts = path.split('/').filter(Boolean);
+  const legacy = (parts[0] === 'recon' && ['metrics', 'shop-time', 'reports'].includes(parts[1]))
+    || ['metrics', 'shop-time'].includes(parts[0]);
+  if (legacy) {
+    const query = hash.includes('?') ? hash.slice(hash.indexOf('?')) : '';
+    hash = '/reports' + query;
+    history.replaceState(null, '', '#' + hash);
+    lastPath = routeKey(location.hash);
+    [path] = hash.split('?');
+    parts = path.split('/').filter(Boolean);
+  }
   if (parts[0] === 'staff') { setTab('staff'); renderStaff(app, parts); }
   else if (parts[0] === 'admin') { setTab('admin'); renderAdmin(app); }
+  else if (parts[0] === 'reports') {
+    setTab('reports');
+    loadInventory().then(() => renderRecon(app, ['recon', 'reports'], () => inventory));
+  }
   else if (parts[0] === 'recon') {
     setTab('recon');
     loadInventory().then(() => renderRecon(app, parts, () => inventory));

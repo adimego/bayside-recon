@@ -2,7 +2,7 @@
 
 Standalone recon site for Bayside Auto Group, live at https://adimego.github.io/bayside-recon/.
 
-It is only Recon: the recon board and vehicle pages for all five stores (CDJR VA, Ford, KIA, Prince Frederick, CDJR MD), the approval queue, saved items, archive, shop time, Wholesale, and the Admin page (accounts, roles, stores). Staff sign in, request an account, and reset passwords here too. The pricing, payment, and quote pages stay on https://adimego.github.io/bayside-payment-tool/.
+It is only Recon: the recon board and vehicle pages for all five stores (CDJR VA, Ford, KIA, Prince Frederick, CDJR MD), the approval queue, saved items, archive, reports, Wholesale, and the Admin page (accounts, roles, stores). Staff sign in, request an account, and reset passwords here too. The pricing, payment, and quote pages stay on https://adimego.github.io/bayside-payment-tool/.
 
 ## Data
 
