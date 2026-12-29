@@ -35,7 +35,7 @@ test('the tile shows the RO # directly under the stock number and nothing when b
   assert.equal(roLine({}), '');
   assert.equal(roLine({ ro_number: '<b>' }), '<div class="meta rc-ro">RO # &lt;b&gt;</div>');
   const board = ui.slice(ui.indexOf('async function renderBoard'));
-  assert.match(board, /Stock \$\{esc\(v\.stock\)\}\$\{searching \? ` · \$\{esc\(stl\(v\.stage, v\)\)\}` : ''\}<\/div>\$\{roLine\(v\)\}\n\s*<div class="nums">/);
+  assert.match(board, /Stock \$\{esc\(v\.stock\)\}\$\{searching \|\| taskView \? ` · \$\{esc\(stl\(v\.stage, v\)\)\}` : ''\}<\/div>\$\{roLine\(v\)\}\n\s*<div class="nums">/);
 });
 
 test('recon search matches the RO # as well as the stock number', () => {

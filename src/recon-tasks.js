@@ -1,6 +1,9 @@
 // Additional tasks: an internal checklist, separate from shop bill lines.
 // The database enforces roles and store assignments.
-import { formatStamp } from './recon-core.js';
+import { formatStamp, matchesSearch } from './recon-core.js';
+
+// A board view only. Never add this to STAGES.
+export const OPEN_TASKS_VIEW = '__open_tasks__';
 
 export const TASK_MAX_LENGTH = 200;
 
@@ -40,11 +43,64 @@ export async function loadOpenTaskCounts(client) {
       .order('vehicle_id', { ascending: true }).range(from, from + size - 1));
     if (error) {
       console.error(error);
-      return new Map();
+      const failed = new Map();
+      failed.error = error;
+      return failed;
     }
     for (const row of data || []) counts.set(row.vehicle_id, Number(row.open_count) || 0);
     if (!data || data.length < size) return counts;
   }
+}
+
+export function openTaskVehicles(vehicles, counts, text = '') {
+  return (vehicles || [])
+    .filter((v) => !v.archived_at && !v.exit_outcome && (counts.get(v.id) || 0) > 0)
+    .filter((v) => !String(text || '').trim() || matchesSearch(v, text))
+    .sort((a, b) => Date.parse(a.stage_entered_at) - Date.parse(b.stage_entered_at) || String(a.stock).localeCompare(String(b.stock)));
+}
+
+export function openTaskListHtml(list) {
+  if (!list) return '<div class="meta rc-tile-tasks">Loading open tasks…</div>';
+  if (list.error) return '<div class="meta rc-tile-tasks">Open the vehicle to see its tasks.</div>';
+  const shown = list.slice(0, 3);
+  const more = list.length - shown.length;
+  if (!shown.length) return '';
+  return '<ul class="rc-tile-tasks" aria-label="Open tasks">' +
+    shown.map((t) => '<li>' + esc(t) + '</li>').join('') +
+    (more > 0 ? '<li class="meta">+' + more + (more === 1 ? ' more task' : ' more tasks') + '</li>' : '') +
+    '</ul>';
+}
+
+/** Fetch task text only when the Open Tasks view is used, through the same secured read as the vehicle page. */
+export function createOpenTaskDetails(client, onChange) {
+  const details = new Map();
+  const requested = new Set();
+  const queue = [];
+  let running = 0;
+
+  function next() {
+    while (running < 6 && queue.length) {
+      const id = queue.shift();
+      running += 1;
+      safe(() => client.rpc('recon_list_vehicle_tasks', { p_vehicle: id })).then(({ data, error }) => {
+        details.set(id, error ? { error } : (data?.tasks || []).filter((t) => !t.completed_at).map((t) => t.description));
+        running -= 1;
+        onChange(id, details.get(id));
+        next();
+      });
+    }
+  }
+
+  return {
+    html(id) {
+      if (!requested.has(id)) {
+        requested.add(id);
+        queue.push(id);
+        queueMicrotask(next);
+      }
+      return '<div class="rc-tile-task-box" data-task-details="' + esc(id) + '">' + openTaskListHtml(details.get(id)) + '</div>';
+    },
+  };
 }
 
 const EVENT_LABELS = {

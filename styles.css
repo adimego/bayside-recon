@@ -861,3 +861,6 @@ body.adm-lock { overflow: hidden; }
 .rc-task-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .rc-task-history { margin-top: .8rem; overflow-wrap: anywhere; }
 .rc-task-history summary { cursor: pointer; }
+
+ul.rc-tile-tasks { margin: .5rem 0 0; padding-left: 1.2rem; font-size: .82rem; overflow-wrap: anywhere; }
+ul.rc-tile-tasks li { margin: .1rem 0; color: var(--ink); }

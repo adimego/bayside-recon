@@ -13,7 +13,10 @@ import {
 } from './recon.js';
 import { vehiclePhotoHtml, FEED_BASE } from './photos.js';
 import { supabase } from './staff.js';
-import { createVehicleTasks, loadOpenTaskCounts, openTaskBadge } from './recon-tasks.js';
+import {
+  createVehicleTasks, loadOpenTaskCounts, openTaskBadge, openTaskVehicles,
+  createOpenTaskDetails, openTaskListHtml, OPEN_TASKS_VIEW,
+} from './recon-tasks.js';
 import {
   STAGES, ROLES, stageCounts, boardVehicles, pendingCountMap, timeInStage, vehicleTitle, stageIndex,
   moveAction, formatEastern, itemTotal, kindLabel, statusLabel, formatMoney, validateItemInput, filterSavedItems,
@@ -236,7 +239,7 @@ async function renderBoard(app, getInventory) {
   const showItems = canSeeItems();
   const storeId = selectedStoreId();
   let stage = sessionStorage.getItem(STAGE_KEY);
-  if (!STAGES.includes(stage)) stage = STAGES[0];
+  if (!STAGES.includes(stage) && stage !== OPEN_TASKS_VIEW) stage = STAGES[0];
   let text = '';
 
   app.innerHTML = `
@@ -299,9 +302,16 @@ async function renderBoard(app, getInventory) {
   const stagesEl = document.getElementById('rc-stages');
   const listEl = document.getElementById('rc-list');
   const openTasks = await openTaskCountsPromise;
+  const openTaskDetails = createOpenTaskDetails(supabase, (id, list) => {
+    listEl.querySelectorAll('[data-task-details]').forEach((el) => {
+      if (el.dataset.taskDetails === String(id)) el.innerHTML = openTaskListHtml(list);
+    });
+  });
 
   function draw() {
     const counts = stageCounts(vehicles);
+    const taskView = stage === OPEN_TASKS_VIEW;
+    const taskVehicles = openTaskVehicles(vehicles, openTasks);
     summary.className = 'hint';
     summary.textContent = `${vehicles.length} used and trade unit${vehicles.length === 1 ? '' : 's'} in the recon process`;
     const queueLink = document.getElementById('rc-queue-link');
@@ -309,11 +319,17 @@ async function renderBoard(app, getInventory) {
     stagesEl.innerHTML = STAGES.map((s) => `
       <button type="button" class="stage-tab${s === stage ? ' active' : ''}" data-stage="${esc(s)}" role="tab" aria-selected="${s === stage}">
         <span class="sn">${esc(shortStage(s))}</span><span class="sc">${counts[s]}</span>
-      </button>`).join('');
+      </button>`).join('') + `
+      <button type="button" class="stage-tab ${taskView ? 'active' : ''}" data-stage="${OPEN_TASKS_VIEW}" role="tab" aria-selected="${taskView}">
+        <span class="sn">Open Tasks</span><span class="sc">${openTasks.error ? '–' : taskVehicles.length}</span>
+      </button>`;
     const now = Date.now();
-    const rows = boardVehicles(vehicles, { stage, text });
+    const rows = taskView ? openTaskVehicles(vehicles, openTasks, text) : boardVehicles(vehicles, { stage, text });
     const searching = text.trim() !== '';
-    const wholesaleHtml = (isAdmin() && wholesale.length && !searching)
+    document.getElementById('rc-search').placeholder = taskView
+      ? 'Search vehicles with open tasks'
+      : 'Search stock, RO #, VIN, year, make, or model, including archive';
+    const wholesaleHtml = (isAdmin() && wholesale.length && !searching && !taskView)
       ? `<div class="card" id="rc-wholesale">
           <h2>Wholesale</h2>
           <p class="hint">${wholesale.length} ${wholesale.length === 1 ? 'unit' : 'units'} left the recon process. Open one to put it back in the process.</p>
@@ -327,12 +343,21 @@ async function renderBoard(app, getInventory) {
             </a>`).join('')}</div>
         </div>`
       : '';
-    const archivedRows = searching ? archiveVehicles(archived, { text }) : [];
+    const archivedRows = searching && !taskView ? archiveVehicles(archived, { text }) : [];
     const archivedHtml = archivedRows.length ? `<div class="card" id="rc-archived-hits">
         <h2>Archived</h2>
         <p class="hint">${archivedRows.length} ${archivedRows.length === 1 ? 'vehicle' : 'vehicles'} from the archive.</p>
         <div class="rboard">${archivedRows.map((v) => archiveCard(v, invMap)).join('')}</div>
       </div>` : '';
+    if (taskView && !rows.length) {
+      const empty = openTasks.error
+        ? 'Could not load open tasks. Refresh the page to try again.'
+        : searching
+          ? 'No vehicles with open tasks match that search.'
+          : 'No open tasks. All vehicles here are caught up.';
+      listEl.innerHTML = '<div class="card"><p class="hint">' + empty + '</p></div>';
+      return;
+    }
     if (!rows.length) {
       listEl.innerHTML = `<div class="card"><p class="hint">${searching && !archivedRows.length ? 'No vehicles match that search.' : searching ? 'No live vehicles match that search.' : `Nothing in ${esc(stl(stage))} right now.`}</p></div>` + archivedHtml + wholesaleHtml;
       return;
@@ -346,8 +371,8 @@ async function renderBoard(app, getInventory) {
         ${photoFor(v, invMap)}
         <div>
           <div class="title">${esc(vehicleTitle(v))}</div>
-          <div class="meta"><span class="badge used">Used</span>${storeBadge(v)} Stock ${esc(v.stock)}${searching ? ` · ${esc(stl(v.stage, v))}` : ''}</div>${roLine(v)}
-          <div class="nums"><span class="age">${esc(timeInStage(v, now, startAt))} in stage</span>${pend}${run}${openTaskBadge(openTasks.get(v.id))}</div>
+          <div class="meta"><span class="badge used">Used</span>${storeBadge(v)} Stock ${esc(v.stock)}${searching || taskView ? ` · ${esc(stl(v.stage, v))}` : ''}</div>${roLine(v)}
+          <div class="nums"><span class="age">${esc(timeInStage(v, now, startAt))} in stage</span>${pend}${run}${openTaskBadge(openTasks.get(v.id))}</div>${taskView ? openTaskDetails.html(v.id) : ''}
         </div>
       </a>`;
     }).join('')}</div>` + archivedHtml + wholesaleHtml;

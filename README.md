@@ -16,7 +16,7 @@ The vehicle page has an optional **RO #** (repair order number) at the top of **
 
 ## Additional tasks
 
-The vehicle page has an **Additional tasks** checklist below the work items. Approvers and Admins add, edit, and remove tasks in their stores. Shop users, Approvers, and Admins mark tasks done or reopen them. Sales can only view them. Tasks are separate from shop bill lines: they have no cost, do not affect metrics or stage changes, and are not included on the printed work sheet. Board tiles show the number of open tasks.
+The vehicle page has an **Additional tasks** checklist below the work items. Approvers and Admins add, edit, and remove tasks in their stores. Shop users, Approvers, and Admins mark tasks done or reopen them. Sales can only view them. Tasks are separate from shop bill lines: they have no cost, do not affect metrics or stage changes, and are not included on the printed work sheet. Board tiles show the number of open tasks. The **Open Tasks** tab after the stage tabs lists active vehicles in the selected store with at least one open task. It is a view only and does not change stages, timers, totals, or reports.
 
 ## Code
 
