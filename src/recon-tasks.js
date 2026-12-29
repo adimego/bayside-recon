@@ -1,6 +1,6 @@
 // Additional tasks: an internal checklist, separate from shop bill lines.
 // The database enforces roles and store assignments.
-import { formatStamp, matchesSearch } from './recon-core.js';
+import { formatStamp, matchesSearch } from './recon-core.js?v=9f93dd2';
 
 // A board view only. Never add this to STAGES.
 export const OPEN_TASKS_VIEW = '__open_tasks__';

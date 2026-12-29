@@ -2,7 +2,7 @@
 import {
   currentProfile, isSignedIn, isApprovedStaff, isAdmin, currentRoles, canViewRecon, canShop, canApprove,
   isStoreAdmin, isAdminAt, canShopAt, canApproveAt,
-} from './staff.js';
+} from './staff.js?v=9f93dd2';
 import {
   listStores, listReconVehicles, getReconVehicle, listVehicleEvents, listVehicleItems, moveReconStage, addReconVehicle,
   listVehicleApprovals, listSalesWork, addWorkItem, updateWorkItem, removeWorkItem, completeWorkItem, decideWorkItem,
@@ -11,13 +11,13 @@ import {
   listArchivedVehicles, listVehicleQuotes, restoreReconVehicle, returnFromWholesale,
   listItemNotes, addItemNote, getMetricsStart, setMetricsStart,
   decideAllItems, completeAllItems, listItemCostRows, sendApprovalRequest, setRoNumber,
-} from './recon.js';
-import { vehiclePhotoHtml, FEED_BASE } from './photos.js';
-import { supabase } from './staff.js';
+} from './recon.js?v=9f93dd2';
+import { vehiclePhotoHtml, FEED_BASE } from './photos.js?v=9f93dd2';
+import { supabase } from './staff.js?v=9f93dd2';
 import {
   createVehicleTasks, loadOpenTaskCounts, openTaskBadge, openTaskVehicles,
   createOpenTaskDetails, openTaskListHtml, OPEN_TASKS_VIEW,
-} from './recon-tasks.js';
+} from './recon-tasks.js?v=9f93dd2';
 import {
   STAGES, ROLES, stageCounts, boardVehicles, pendingCountMap, timeInStage, overdueStageBadge, vehicleTitle, stageIndex,
   moveAction, formatEastern, itemTotal, kindLabel, statusLabel, formatMoney, validateItemInput, filterSavedItems,
@@ -27,13 +27,13 @@ import {
   workTotals, workTotalsByVehicle,
   stageLabel, storeText, vehicleHash, resolveStoreChoice, storeOptions, inStore, storeAddressLines,
   RO_MAX_LENGTH, validateRoNumber, canEditRoNumber,
-} from './recon-core.js';
-import { sharedQuoteUrl, customerFirstName } from './share.js';
-import { getReconCompletionDistribution } from './recon.js';
-import { completionDistributionHtml } from './recon-distribution.js';
-import { getReconSpendReport } from './recon.js';
-import { spendReportHtml, bindSpendReport } from './recon-spend.js';
-import { bindMetricsStartForm, easternInputValue } from './recon-metrics-start.js';
+} from './recon-core.js?v=9f93dd2';
+import { sharedQuoteUrl, customerFirstName } from './share.js?v=9f93dd2';
+import { getReconCompletionDistribution } from './recon.js?v=9f93dd2';
+import { completionDistributionHtml } from './recon-distribution.js?v=9f93dd2';
+import { getReconSpendReport } from './recon.js?v=9f93dd2';
+import { spendReportHtml, bindSpendReport } from './recon-spend.js?v=9f93dd2';
+import { bindMetricsStartForm, easternInputValue } from './recon-metrics-start.js?v=9f93dd2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

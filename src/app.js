@@ -1,9 +1,9 @@
 // Bayside Recon: standalone recon site for every Bayside Auto Group store.
 // Routes: #/ (home), #/recon..., #/staff..., #/admin.
-import { initStaffAuth, onStaffChange, isSignedIn, isApprovedStaff, canViewRecon, isAdmin, canOpenAdmin, currentProfile } from './staff.js';
-import { renderStaff, renderAdmin, updateStaffNav } from './staff-ui.js';
-import { renderRecon } from './recon-ui.js';
-import { FEED_BASE } from './photos.js';
+import { initStaffAuth, onStaffChange, isSignedIn, isApprovedStaff, canViewRecon, isAdmin, canOpenAdmin, currentProfile } from './staff.js?v=9f93dd2';
+import { renderStaff, renderAdmin, updateStaffNav } from './staff-ui.js?v=9f93dd2';
+import { renderRecon } from './recon-ui.js?v=9f93dd2';
+import { FEED_BASE } from './photos.js?v=9f93dd2';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

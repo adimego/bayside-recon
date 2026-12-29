@@ -32,14 +32,14 @@ import {
   storeAdminStoreIds,
   listNotifyPrefs,
   setNotifyPrefs,
-} from './staff.js';
-import { ROLES, rolesForProfile } from './recon-core.js';
-import { listStores } from './recon.js';
-import { displayName, filterUsers, userFlags } from './admin-users.js';
-import { vehiclePhotoHtml } from './photos.js';
-import { SITE_URL, sharedQuoteUrl, customerFirstName, dealParamsFromSnapshot, formatSavedDate } from './share.js';
-import { customQuoteHash } from './custom-vehicle.js';
-import { LINKS } from './quote.js';
+} from './staff.js?v=9f93dd2';
+import { ROLES, rolesForProfile } from './recon-core.js?v=9f93dd2';
+import { listStores } from './recon.js?v=9f93dd2';
+import { displayName, filterUsers, userFlags } from './admin-users.js?v=9f93dd2';
+import { vehiclePhotoHtml } from './photos.js?v=9f93dd2';
+import { SITE_URL, sharedQuoteUrl, customerFirstName, dealParamsFromSnapshot, formatSavedDate } from './share.js?v=9f93dd2';
+import { customQuoteHash } from './custom-vehicle.js?v=9f93dd2';
+import { LINKS } from './quote.js?v=9f93dd2';
 
 const money = (n) => Number(n || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
